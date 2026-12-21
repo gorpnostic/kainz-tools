@@ -1,0 +1,222 @@
+# KainzTools
+
+A toolbox for Windows in one small window: a dashboard you arrange yourself, weather, world clocks, a
+calendar that can show your Google Calendar or Cal.com bookings, search for every file on the PC, clipboard
+history, a color picker, timers, converters, hardware and network monitors, an internet speed test, a
+keyboard and mouse tester, and a screen ruler.
+
+It's one `.exe` (about 12 MB), no installer, no runtime. It draws its own Windows 11 style UI on the CPU,
+starts in under 100 ms and sits at 0% CPU while nothing on screen moves.
+
+![Home dashboard](docs/screenshots/home.png)
+
+## Download
+
+Get `KainzTools.exe` from the [latest release](https://github.com/gorpnostic/kainz-tools/releases/latest) and
+run it. Windows 10 or 11, 64-bit.
+
+The exe isn't code-signed, so the first time Windows SmartScreen may say it "protected your PC": click
+**More info**, then **Run anyway**. You can also build it yourself (below).
+
+## First start
+
+A short setup asks:
+
+1. Your name (for the greeting) and a look: System, Light, Dark or one of four color themes.
+2. What you use your PC for (everyday, school, gaming, creative work, coding, PC care), which picks a
+   starting set of tools.
+3. Which tools to show. Hidden tools are out of the sidebar, search and dashboard; turn them back on any
+   time in **Settings > Tools**.
+4. Calendar connections (only if you picked the Calendar).
+5. Optional extras and Windows integration (start with Windows, Start menu shortcut).
+
+Every step can be skipped, and **Settings > You > Run setup again** brings it back.
+
+<p>
+<img src="docs/screenshots/setup.png" width="49%" alt="Setup: name and theme">
+<img src="docs/screenshots/setup-tools.png" width="49%" alt="Setup: pick tools">
+</p>
+
+## What's inside
+
+| Tool | What it does |
+|---|---|
+| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
+| **Weather** | Current conditions, hourly and 10-day forecast, feels like, humidity, wind, UV, sun, pressure, visibility; several saved places |
+| **Time** | Your clock and world clocks with time offsets, day/night, and a "plan a time" slider that moves every clock |
+| **Calendar** | Month and year views, week numbers, your country's public holidays, your own events (yearly ones too), days between two dates, and synced Google Calendar / Cal.com events |
+| **Find** | Every file and folder as you type: name, path, size, date, real file icons, filters (documents, pictures, audio, video, archives, apps). Works on its own; uses Everything when it's running |
+| **Clipboard** | Everything you copy (text, images, files) with the app it came from; pin, search, copy again. Skips what password managers mark private |
+| **Color** | Screen color picker with magnifier, every format (HEX, RGB, HSL, OKLCH...), contrast checker, palettes, gradients, exports for CSS / GIMP / Aseprite |
+| **Timers / Stopwatch** | Several countdowns at once with a chime (even minimized), a stopwatch with laps; both keep running across restarts. **Ctrl+M** shrinks the app to a small always-on-top card |
+| **Calculator / Graphing** | Typed or clicked math with history, a scientific keypad, hex/binary; plot several functions with roots, extremes and intersections |
+| **Compressor** | Zip and unzip, shrink a video to a target size (Discord's 10 MB etc.), convert and resize images |
+| **Converter** | Length, mass, temperature, data, time, speed, area, volume and more |
+| **Disk analyzer** | What fills a drive or folder: list, grid, pie, treemap and file types, scanned on every core |
+| **Hardware** | Live CPU, GPU (NVIDIA details through NVML), memory sticks, disks and system info |
+| **Network** | Live traffic, ping to your router and the internet, every adapter, and which apps have connections open |
+| **Speed test** | Download, upload, ping, jitter and loaded latency (bufferbloat grade) against Cloudflare, with history |
+| **Input test** | Keyboard tester (full size, TKL, 75% and 60% layouts) with rollover and chatter checks; mouse tester with buttons, double-click check, clicks per second and polling rate |
+| **Toolbox** | Screen ruler and protractor, passwords, file hashes, UUIDs, Base64, Unix time, text tools, QR codes, dice |
+
+Seven themes (System, Light, Dark, Graphite, Slate, Forest, High contrast) plus your own: **Settings >
+Appearance > New theme**. A theme is a small JSON file you can send to a friend; drop one on the window to
+add it.
+
+<p>
+<img src="docs/screenshots/weather.png" width="49%" alt="Weather">
+<img src="docs/screenshots/calendar.png" width="49%" alt="Calendar">
+<img src="docs/screenshots/speed.png" width="49%" alt="Speed test">
+<img src="docs/screenshots/input.png" width="49%" alt="Input test">
+<img src="docs/screenshots/disk.png" width="49%" alt="Disk analyzer">
+<img src="docs/screenshots/color.png" width="49%" alt="Color picker">
+</p>
+
+## Shortcuts
+
+| Keys | Does |
+|---|---|
+| `Ctrl+K` | search tools |
+| `Ctrl+1` ... `Ctrl+9`, `Ctrl+Tab` | jump to a tool / the next one |
+| `Ctrl+M` | mini mode |
+| `Ctrl+Alt+T` | show KainzTools from any app |
+| `Ctrl+Alt+C` | pick a color from anywhere on screen |
+| `Ctrl+Alt+R` | screen ruler |
+
+The three global hotkeys can be turned off in **Settings > Hotkeys**. Starting KainzTools a second time
+brings the open one forward.
+
+## Find: with or without Everything
+
+Find doesn't need anything installed. Its own index walks your fixed drives once in the background (around
+30 seconds for a few million files), is saved compressed in the data folder, and refreshes every 30 minutes
+while you use Find. Searches then take a few dozen milliseconds.
+
+If [Everything](https://www.voidtools.com/) is running, Find uses it instead: always current, plus
+Everything's search syntax and regular expressions. **Settings > Find** picks the engine (Automatic,
+Built-in, Everything), which drives the built-in index covers, and whether to skip developer folders
+(`node_modules`, `.git` and similar).
+
+## Connect a calendar
+
+Both connections are read-only and use **your own keys**: nothing goes through a KainzTools server (there
+isn't one). Keys are stored encrypted for your Windows account (DPAPI) in `connections.dat` in the data
+folder. Events from 30 days back to 6 months ahead sync every 15 minutes while the app is open and show up
+next to your own events, marked with where they came from.
+
+### Google Calendar
+
+Google needs an OAuth client that belongs to you. Once:
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a project (any name).
+2. **APIs & Services > Library**: enable the **Google Calendar API**.
+3. **OAuth consent screen** (Google Auth Platform): user type **External**, fill in the app name and your
+   email. Under **Audience > Test users**, add your own Google account.
+4. **Credentials > Create credentials > OAuth client ID**, application type **Desktop app**.
+5. Paste the **Client ID** and **Client secret** into KainzTools (in setup, or **Settings > Connections >
+   Google Calendar > Set up**) and click **Sign in with Google**.
+
+Your browser opens Google's sign-in. After you allow read-only calendar access it hands back to KainzTools
+on a local port and you're connected. The calendars that are checked in Google Calendar are the ones synced.
+
+While the consent screen is in "Testing", Google ends the sign-in after 7 days and you'll need to click
+Sign in again. To avoid that, **publish** the app on the consent screen page. For your own use you don't
+need Google's verification; you'll see an "unverified app" warning when signing in.
+
+### Cal.com
+
+In Cal.com go to **Settings > Developer > API keys**, create a key, and paste it into KainzTools
+(**Settings > Connections > Cal.com > Set up**). Upcoming and recent bookings appear in the Calendar;
+cancelled ones are left out.
+
+## Extras
+
+| Extra | Needed for | Without it |
+|---|---|---|
+| [FFmpeg](https://ffmpeg.org/) | Compressor's video shrinking and video conversion | zips, images and everything else still work |
+| [Everything](https://www.voidtools.com/) | the always-current Find engine | Find uses its own index |
+
+Setup and **Settings > Extras** can install them with `winget` (when your PC has it) or open their
+websites. FFmpeg is found in `C:\ffmpeg\bin`, winget's install folder, or on `PATH`.
+
+## Privacy
+
+No accounts, no telemetry, no ads. KainzTools only goes online for what you ask it to show:
+
+| What | Goes to | Sends |
+|---|---|---|
+| Weather | Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | the place you look up, or its coordinates |
+| "Use my location" place name | OpenStreetMap Nominatim | the coordinates from Windows location |
+| Public holidays | Nager.Date | your country code and the year |
+| Speed test | Cloudflare (`speed.cloudflare.com`) | test data, only when you start a test |
+| Network page | your router and 1.1.1.1 | ping (ICMP echo), only while the page is open |
+| Calendar sync | Google / Cal.com | your own keys, only if you connected them |
+| Check for updates | GitHub API | nothing personal, only when you click it |
+
+Everything else stays in the data folder, `%LOCALAPPDATA%\KainzTools`: settings and history in
+`state.json`, your themes, dashboard pictures, clipboard items you chose to keep, the Find index.
+**Settings > About > Data folder** opens it. Delete the folder to reset KainzTools.
+
+## Build from source
+
+Needs [Rust](https://rustup.rs/) with the MSVC toolchain (Visual Studio Build Tools, "Desktop development
+with C++").
+
+```powershell
+git clone https://github.com/gorpnostic/kainz-tools
+cd kainz-tools
+cargo build --release
+.\target\release\KainzTools.exe
+```
+
+## Development
+
+- **Don't run `cargo fmt`.** There's no rustfmt.toml and the code uses long (~200 column) lines, so it
+  would rewrite every file.
+- `KT_DATA=<dir>` moves the data folder; tests and screenshots use a throwaway one.
+- `cargo test --release` runs the unit tests (calculator parser, dates, colors, keyboard layouts,
+  dashboard layout, Find index search + save/load, calendar sync parsing, PKCE, DPAPI, shortcut file, ...).
+  Tests that touch the network or the disk are `#[ignore]`d; run one with
+  `cargo test --release -- --ignored <name> --nocapture`: `weather`, `holidays`, `everything_live`,
+  `monitor_live`, `diskscan_live` (`KT_SCAN=<folder>`), `jobs` (`KT_JOBTEST=<empty dir>`), `speed_live`,
+  `ping_live`, `index_live` (walks C:), `calsync_live` (fake keys, checks the error messages),
+  `extras_detect` (detection only, installs nothing), `make_ico` (regenerates `assets/app.ico`).
+- **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
+  dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
+  frames]`. `--demo` fills pages with made-up data, `--setup N` opens the setup wizard at step N (0-5),
+  `--input "c x,y; w 10; t text; k ctrl+K"` drives the hidden window with synthetic clicks, keys and
+  typing. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
+- **Performance:** `KTM_LOG=<file>` logs startup timing, `KTM_FRAMES=1` adds per-frame milliseconds. Pages
+  cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
+- **Layout:** `src/main.rs` args + single instance · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
+  rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
+  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard · `sys/` Windows and
+  network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
+  Cal.com sync, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
+  `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
+
+## Status
+
+0.1.0, December 2026. Every page is used daily on Windows 11 and screenshot-tested in dark and light.
+
+Tested live: the Find index (3.5M files on C: in 32 s, searches 20-65 ms, 66 MB on disk), Google and
+Cal.com error handling against the real APIs with fake keys, the OAuth loopback redirect, DPAPI round
+trips, Start menu shortcut creation, extras detection.
+
+Not tested yet: a full Google sign-in and Cal.com sync with real keys (requests, parsing and errors are
+covered; the happy path needs real credentials), the winget installs themselves (only detection ran),
+start with Windows across a real reboot.
+
+## Ideas
+
+- Tray icon (close to tray, timers keep ringing)
+- Calendar: edit synced events, more providers (Outlook, iCal URL), import an .ics
+- Find: watch the disk between index refreshes (USN journal), drag results into other apps
+- Sens converter for games, regex tester, OCR snip
+- Speed test: pick a server, a lighter test for metered connections
+- Disk analyzer: nested treemap, delete to recycle bin, compare two scans
+- Hardware: CPU temperature (needs a driver), AMD / Intel GPU details
+
+## License
+
+MIT, see [LICENSE](LICENSE). Made by Kainz.
