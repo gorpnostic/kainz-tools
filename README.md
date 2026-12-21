@@ -186,6 +186,8 @@ cargo build --release
   frames]`. `--demo` fills pages with made-up data, `--setup N` opens the setup wizard at step N (0-5),
   `--input "c x,y; w 10; t text; k ctrl+K"` drives the hidden window with synthetic clicks, keys and
   typing. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
+- **Release build:** `pwsh tools\release.ps1` builds an exe with no local paths in it (a plain release build
+  keeps your user folder in panic messages), checks that, and prints the SHA-256.
 - **Performance:** `KTM_LOG=<file>` logs startup timing, `KTM_FRAMES=1` adds per-frame milliseconds. Pages
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
 - **Layout:** `src/main.rs` args + single instance · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
