@@ -376,4 +376,5 @@ pub mod speedtest;
 pub mod fileindex;
 pub mod calsync;
 pub mod extras;
+pub mod apps;
 pub mod update;

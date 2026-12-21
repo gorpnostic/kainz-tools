@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod calc;
 pub mod chart;
 pub mod clipboard;

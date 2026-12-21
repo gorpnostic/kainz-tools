@@ -1,8 +1,8 @@
 # KainzTools
 
 A toolbox for Windows in one small window: a dashboard you arrange yourself, weather, world clocks, a
-calendar that can show your Google Calendar or Cal.com bookings, search for every file on the PC, clipboard
-history, a color picker, timers, converters, hardware and network monitors, an internet speed test, a
+calendar that can show your Google Calendar or Cal.com bookings, search for every file on the PC, an app
+installer for 130+ apps, clipboard history, a color picker, timers, converters, hardware and network monitors, an internet speed test, a
 keyboard and mouse tester, and a screen ruler.
 
 It's one `.exe` (about 12 MB), no installer, no runtime. It draws its own Windows 11 style UI on the CPU,
@@ -53,6 +53,7 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 | **Compressor** | Zip and unzip, shrink a video to a target size (Discord's 10 MB etc.), convert and resize images |
 | **Converter** | Length, mass, temperature, data, time, speed, area, volume and more |
 | **Disk analyzer** | What fills a drive or folder: list, grid, pie, treemap and file types, scanned on every core |
+| **Apps** | Install, update and uninstall 137 apps with winget: browsers, Steam / Epic / EA / Battle.net, Discord, Slack, OBS, Python, Node, VS Code, Claude Code, Codex and more. Pick several and they install one after another with live progress; packs (Gaming, Developer, Creator, Everyday, Game runtimes) select a set in one click |
 | **Hardware** | Live CPU, GPU (NVIDIA details through NVML), memory sticks, disks and system info |
 | **Network** | Live traffic, ping to your router and the internet, every adapter, and which apps have connections open |
 | **Speed test** | Download, upload, ping, jitter and loaded latency (bufferbloat grade) against Cloudflare, with history |
@@ -69,7 +70,9 @@ add it.
 <img src="docs/screenshots/speed.png" width="49%" alt="Speed test">
 <img src="docs/screenshots/input.png" width="49%" alt="Input test">
 <img src="docs/screenshots/disk.png" width="49%" alt="Disk analyzer">
+<img src="docs/screenshots/apps.png" width="49%" alt="Apps">
 <img src="docs/screenshots/color.png" width="49%" alt="Color picker">
+<img src="docs/screenshots/toolbox.png" width="49%" alt="Toolbox">
 </p>
 
 ## Shortcuts
@@ -129,6 +132,16 @@ In Cal.com go to **Settings > Developer > API keys**, create a key, and paste it
 (**Settings > Connections > Cal.com > Set up**). Upcoming and recent bookings appear in the Calendar;
 cancelled ones are left out.
 
+## Apps
+
+The Apps page installs through [winget](https://learn.microsoft.com/windows/package-manager/winget/), the
+package manager built into Windows 10 and 11 (if it's missing, the page links to App Installer in the Store).
+Click cards to select them (or use **Packs**), then **Install**, **Update** or **Uninstall** in the bar at
+the bottom. Apps run one at a time, silently, without a console window; installers that need admin rights
+show the normal Windows prompt. Leaving the page doesn't stop the queue, and a note pops up when it's done.
+Right-click a card for one-off actions. Every id in the list is checked against winget by a test
+(`catalog_ids_live`).
+
 ## Extras
 
 | Extra | Needed for | Without it |
@@ -151,6 +164,7 @@ No accounts, no telemetry, no ads. KainzTools only goes online for what you ask 
 | Speed test | Cloudflare (`speed.cloudflare.com`) | test data, only when you start a test |
 | Network page | your router and 1.1.1.1 | ping (ICMP echo), only while the page is open |
 | Calendar sync | Google / Cal.com | your own keys, only if you connected them |
+| Apps page | Microsoft's winget source, then each app's own download site | which apps are installed is checked on this PC; downloads happen only when you install |
 | Check for updates | GitHub API | nothing personal, only when you click it |
 
 Everything else stays in the data folder, `%LOCALAPPDATA%\KainzTools`: settings and history in
@@ -180,12 +194,13 @@ cargo build --release
   `cargo test --release -- --ignored <name> --nocapture`: `weather`, `holidays`, `everything_live`,
   `monitor_live`, `diskscan_live` (`KT_SCAN=<folder>`), `jobs` (`KT_JOBTEST=<empty dir>`), `speed_live`,
   `ping_live`, `index_live` (walks C:), `calsync_live` (fake keys, checks the error messages),
-  `extras_detect` (detection only, installs nothing), `make_ico` (regenerates `assets/app.ico`).
+  `extras_detect` (detection only, installs nothing), `apps_live` (what's installed + a fake-id install,
+  changes nothing), `catalog_ids_live` (every Apps id exists in winget, ~50 s), `make_ico` (regenerates `assets/app.ico`).
 - **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
   frames]`. `--demo` fills pages with made-up data, `--setup N` opens the setup wizard at step N (0-5),
   `--input "c x,y; w 10; t text; k ctrl+K"` drives the hidden window with synthetic clicks, keys and
-  typing. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
+  typing. Screenshot and `--demo` runs never run winget: Apps jobs only queue. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
 - **Release build:** `pwsh tools\release.ps1` builds an exe with no local paths in it (a plain release build
   keeps your user folder in panic messages), checks that, and prints the SHA-256.
 - **Performance:** `KTM_LOG=<file>` logs startup timing, `KTM_FRAMES=1` adds per-frame milliseconds. Pages
@@ -194,7 +209,7 @@ cargo build --release
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
   the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
-  Cal.com sync, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
+  Cal.com sync, `apps.rs` the Apps catalog + winget queue, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
 
 ## Status
@@ -204,6 +219,9 @@ cargo build --release
 Tested live: the Find index (3.5M files on C: in 32 s, searches 20-65 ms, 66 MB on disk), Google and
 Cal.com error handling against the real APIs with fake keys, the OAuth loopback redirect, DPAPI round
 trips, Start menu shortcut creation, extras detection.
+
+Apps: detection ran live (49 catalog apps found in 1.5 s) and the job pipeline ran end to end on a package
+id that doesn't exist; no real install or uninstall has been run yet. Frame cost ~2.1 ms with 137 cards.
 
 Not tested yet: a full Google sign-in and Cal.com sync with real keys (requests, parsing and errors are
 covered; the happy path needs real credentials), the winget installs themselves (only detection ran),

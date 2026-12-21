@@ -8,6 +8,7 @@ pub fn seed(app: &mut App) {
     let now = crate::sys::now_ms();
     app.s.color.hsv = [212.0, 0.68, 0.98];
     app.find.query = "notepad".into();
+    super::apps::demo(app, 0);
     app.input.demo();
     super::calendar::demo(app);
     super::speed::demo(app, 0);

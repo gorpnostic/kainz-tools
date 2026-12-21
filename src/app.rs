@@ -27,6 +27,7 @@ pub enum Page {
     Network,
     Speed,
     Disk,
+    Apps,
     Settings,
 }
 
@@ -35,8 +36,8 @@ impl Page {
     pub fn hideable(self) -> bool {
         !matches!(self, Page::Home | Page::Settings)
     }
-    pub const NAV: [Page; 19] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Find, Page::Clipboard, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
-    pub const TOOLS: [Page; 16] = [Page::Calendar, Page::Find, Page::Clipboard, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
+    pub const NAV: [Page; 20] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Find, Page::Clipboard, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
+    pub const TOOLS: [Page; 17] = [Page::Calendar, Page::Find, Page::Clipboard, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
     pub fn title(self) -> &'static str {
         match self {
             Page::Home => "Home",
@@ -58,6 +59,7 @@ impl Page {
             Page::Network => "Network",
             Page::Speed => "Speed test",
             Page::Disk => "Disk analyzer",
+            Page::Apps => "Apps",
             Page::Settings => "Settings",
         }
     }
@@ -74,7 +76,7 @@ impl Page {
             Page::Compress => "Zip, shrink videos for Discord, compress images",
             Page::Convert => "Length, mass, temperature, data and more",
             Page::Toolbox => "Screen ruler, protractor, passwords, hashes, UUIDs",
-            Page::Find => "Every file on the PC as you type, via Everything",
+            Page::Find => "Every file and folder on the PC as you type",
             Page::Input => "Key tester, mouse buttons, polling rate, double-click check",
             Page::Calendar => "Months, holidays, your events, days between dates",
             Page::Clipboard => "Everything you copy, pin the keepers, click to copy again",
@@ -82,6 +84,7 @@ impl Page {
             Page::Network => "Download, upload, ping and which apps are online",
             Page::Speed => "How fast your internet really is, ping under load too",
             Page::Disk => "What fills your drives: list, grid, pie, treemap",
+            Page::Apps => "Install, update and remove apps: Steam, Discord, Python and more",
             Page::Settings => "Theme, hotkeys, sound",
         }
     }
@@ -105,6 +108,7 @@ impl Page {
             Page::Network => "network monitor internet speed bandwidth ping latency packet loss wifi ethernet ip address connections",
             Page::Speed => "speed test speedtest internet bandwidth download upload mbps ping latency jitter bufferbloat isp provider fast",
             Page::Disk => "disk analyzer space storage usage folder size treemap pie wiztree windirstat drive full",
+            Page::Apps => "apps install uninstall update upgrade winget package manager software programs store steam discord epic ea python node obs chrome claude codex ninite",
             Page::Settings => "options preferences theme hotkey",
             Page::Home => "dashboard start widgets customize board",
         }
@@ -130,6 +134,7 @@ impl Page {
             Page::Network => "\u{E839}",
             Page::Speed => ui::speed::G_SPEED,
             Page::Disk => "\u{EDA2}",
+            Page::Apps => "\u{E71D}",
             Page::Settings => glyph::SETTINGS,
         }
     }
@@ -154,6 +159,7 @@ impl Page {
             Page::Network => Color32::from_rgb(0x5A, 0xA9, 0xF0),
             Page::Speed => Color32::from_rgb(0x38, 0xC8, 0xD8),
             Page::Disk => Color32::from_rgb(0xEE, 0x8A, 0x4C),
+            Page::Apps => Color32::from_rgb(0x6C, 0x8C, 0xF5),
             _ => Color32::from_rgb(0x60, 0xCD, 0xFF),
         }
     }
@@ -182,6 +188,7 @@ impl Page {
             Page::Network => "network",
             Page::Speed => "speed",
             Page::Disk => "disk",
+            Page::Apps => "apps",
             Page::Settings => "settings",
         }
     }
@@ -405,6 +412,7 @@ pub struct App {
     pub clip: ui::clipboard::State,
     pub disk: ui::disk::State,
     pub speed: ui::speed::State,
+    pub apps: ui::apps::State,
     pub dash: ui::dash::State,
     /// custom themes in the themes folder
     pub themes: Vec<ui::themes::Entry>,
@@ -462,12 +470,16 @@ impl App {
             clip: Default::default(),
             disk: Default::default(),
             speed: Default::default(),
+            apps: Default::default(),
             dash: Default::default(),
             themes: ui::themes::load_all(),
             theme_edit: None,
             theme_delete: None,
             setup: None,
         };
+        if app.cli.demo || app.cli.shot.is_some() {
+            crate::sys::apps::DRY_RUN.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         if app.cli.demo {
             ui::demo::seed(&mut app);
         }
@@ -486,6 +498,7 @@ impl App {
                 Page::Settings => ui::themes::demo(&mut app, t),
                 Page::Home => ui::dash::demo(&mut app, t),
                 Page::Speed => ui::speed::demo(&mut app, t),
+                Page::Apps => ui::apps::demo(&mut app, t),
                 Page::Calc => {
                     app.s.calc.sci = t == 1;
                     if t == 1 {
@@ -818,6 +831,7 @@ impl App {
         // a speed test keeps going (and gets filed) wherever you are
         ui::speed::pump(self);
         ui::calendar::pump(self);
+        ui::apps::pump(self);
         match self.page {
             Page::Home => ui::dash::show(self, &mut cui, content),
             Page::Weather => ui::weather::show(self, &mut cui, content),
@@ -838,6 +852,7 @@ impl App {
             Page::Network => ui::network::show(self, &mut cui, content),
             Page::Speed => ui::speed::show(self, &mut cui, content),
             Page::Disk => ui::disk::show(self, &mut cui, content),
+            Page::Apps => ui::apps::show(self, &mut cui, content),
             Page::Settings => ui::settings::show(self, &mut cui, content),
         }
         // title bar last so its search results flyout sits above the page
@@ -869,7 +884,7 @@ impl App {
         use std::time::Duration;
         let watch_running = self.s.watch.running();
         let timers_running = self.s.timers.iter().any(|t| t.running());
-        let busy = self.compress.busy() || self.toolbox.busy() || self.weather.busy() || self.clock.busy() || self.calendar.busy() || (self.page == Page::Disk && self.disk.busy()) || (self.page == Page::Find && self.find.busy()) || self.speed.busy() || self.speed.moving() || crate::sys::picker::active();
+        let busy = self.compress.busy() || self.toolbox.busy() || self.weather.busy() || self.clock.busy() || self.calendar.busy() || (self.page == Page::Disk && self.disk.busy()) || (self.page == Page::Find && self.find.busy()) || self.speed.busy() || self.speed.moving() || ui::apps::busy() || crate::sys::picker::active();
         let ms = match self.page {
             _ if self.mini && watch_running => 50,
             _ if self.mini && timers_running => 250,
@@ -877,6 +892,7 @@ impl App {
             _ if self.mini => 0,
             Page::Stopwatch if watch_running => 33,
             Page::Speed if self.speed.busy() || self.speed.moving() => 16, // the gauge needle
+            Page::Apps if crate::sys::apps::working() => 33, // the install progress bars
             Page::Timer if timers_running => 50,
             Page::Home if watch_running => 100,
             _ if busy => 100,

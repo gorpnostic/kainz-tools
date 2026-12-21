@@ -91,6 +91,7 @@ pub fn tile_state(app: &App, pg: Page, now: i64) -> (String, Option<Color32>) {
         Page::Network => (super::network::tile_line(), None),
         Page::Speed => (super::speed::tile_line(app), None),
         Page::Disk => (super::disk::tile_line(app), None),
+        Page::Apps => (super::apps::tile_line(app), None),
         _ => (String::new(), None),
     }
 }
