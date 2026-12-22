@@ -41,7 +41,7 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 
 | Tool | What it does |
 |---|---|
-| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, two-factor codes, app updates, alarms, action buttons that run your own steps, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
+| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, two-factor codes, app updates, alarms, fitness and calories, action buttons that run your own steps, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
 | **Weather** | Current conditions, hourly and 10-day forecast, feels like, humidity, wind, UV, sun, pressure, visibility; several saved places |
 | **Time** | Your clock and world clocks with time offsets, day/night, and a "plan a time" slider that moves every clock |
 | **Calendar** | Month and year views, week numbers, your country's public holidays, your own events (yearly ones too), days between two dates, and synced Google Calendar / Cal.com events |
@@ -321,7 +321,7 @@ cargo build --release
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
   frames]`. `--demo` fills pages with made-up data (24-hour clock; `KT_H12=1` for 12-hour), `--setup N` opens the setup wizard at step N (0-5),
   `--input "c x,y; w 10; t text; k ctrl+K"` drives the hidden window with synthetic clicks, keys and
-  typing. Screenshot and `--demo` runs never run winget: Apps jobs only queue. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
+  typing. Screenshot and `--demo` runs never run winget: Apps jobs only queue. `--page home --tab 8` (or `9`) lays out every widget at its smallest (or default) size, for checking cramped layouts. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
 - **Release build:** `pwsh tools\release.ps1` builds an exe with no local paths in it (a plain release build
   keeps your user folder in panic messages), checks that, and prints the SHA-256.
 - **Performance:** `KTM_LOG=<file>` logs startup timing, `KTM_FRAMES=1` adds per-frame milliseconds. Pages

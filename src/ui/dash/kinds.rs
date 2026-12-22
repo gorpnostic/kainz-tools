@@ -9,7 +9,8 @@ use crate::theme::{font, glyph, icon, light, semi};
 use crate::ui::cards;
 use crate::ui::chart;
 use crate::ui::widgets::{self as w, MenuItem};
-use crate::ui::{calendar, clipboard, clock, color, network, stopwatch, timer, weather};
+use crate::ui::setup::elided;
+use crate::ui::{calendar, calories, clipboard, clock, color, fitness, network, stopwatch, timer, weather};
 use chrono::{Datelike, Timelike};
 use egui::{pos2, vec2, Align2, Color32, Id, Rect, Sense, Stroke, StrokeKind, Ui};
 
@@ -28,7 +29,7 @@ pub enum Opt {
     Text(&'static str, &'static str, &'static str),
 }
 
-pub const CATS: [&str; 6] = ["All", "Time", "System", "Productivity", "Tools", "Decor"];
+pub const CATS: [&str; 7] = ["All", "Time", "System", "Productivity", "Tools", "Decor", "Health"];
 
 pub struct Spec {
     pub id: &'static str,
@@ -93,6 +94,10 @@ pub static SPECS: &[Spec] = &[
         opts: &[Opt::Toggle("hide", "Hide codes until you point at them", false), Opt::Text("filter", "Only accounts matching (empty: all)", "")], extra: None, draw: auth_w },
     Spec { id: "appupdates", name: "App updates", desc: "Which apps have updates, update them in one click", glyph: "\u{E71D}", cat: 2, hue: Color32::from_rgb(0x6C, 0x8C, 0xF5), size: (6, 5), min: (4, 3), style: 0,
         opts: &[], extra: None, draw: apps_w },
+    Spec { id: "fitness", name: "Fitness", desc: "This week's workouts, your streak, start one in a click", glyph: fitness::GLYPH, cat: 6, hue: Color32::from_rgb(0xF2, 0x5C, 0x8C), size: (6, 4), min: (4, 3), style: 0,
+        opts: &[], extra: None, draw: fitness_w },
+    Spec { id: "calories", name: "Calories", desc: "What's left today, protein, carbs and fat, log food", glyph: calories::GLYPH, cat: 6, hue: Color32::from_rgb(0x8C, 0xC8, 0x4B), size: (6, 4), min: (4, 3), style: 0,
+        opts: &[], extra: None, draw: calories_w },
     Spec { id: "tools", name: "All tools", desc: "Every KainzTools tool with its live state", glyph: glyph::WRENCH, cat: 4, hue: LIME, size: (16, 10), min: (4, 3), style: 3,
         opts: &[Opt::Toggle("live", "Live info", true)], extra: None, draw: tools },
     Spec { id: "actions", name: "Actions", desc: "Colourful buttons that do several things at once, like phone shortcuts", glyph: "\u{E945}", cat: 4, hue: ORANGE, size: (8, 3), min: (2, 2), style: 3,
@@ -156,11 +161,47 @@ fn head(ui: &Ui, cx: &Cx, r: Rect, g: &str, title: &str, right: &str) -> Rect {
     let p = cx.p;
     let y = r.top() + PAD + 8.0;
     ui.painter().text(pos2(r.left() + PAD + 7.0, y), Align2::CENTER_CENTER, g, icon(13.0), cx.acc);
-    let rg = ui.painter().layout_no_wrap(right.to_string(), font(12.0), p.text3);
-    let rw = rg.size().x;
-    ui.painter().galley(pos2(r.right() - PAD - rw, y - rg.size().y / 2.0), rg, p.text3);
-    ui.painter().with_clip_rect(Rect::from_min_max(r.min, pos2(r.right() - PAD - rw - 8.0, r.bottom()))).text(pos2(r.left() + PAD + 22.0, y), Align2::LEFT_CENTER, title, semi(13.0), p.text);
+    let tx = r.left() + PAD + 22.0;
+    let room = r.right() - PAD - tx;
+    let show_right = head_fits(ui, r, title, right);
+    let mut rw = 0.0;
+    if show_right {
+        let rg = ui.painter().layout_no_wrap(right.to_string(), font(12.0), p.text3);
+        rw = rg.size().x + 10.0;
+        ui.painter().galley(pos2(r.right() - PAD - rg.size().x, y - rg.size().y / 2.0), rg, p.text3);
+    }
+    elided(ui, pos2(tx, y), title, semi(13.0), p.text, room - rw);
     Rect::from_min_max(pos2(r.left() + PAD, r.top() + PAD + 26.0), pos2(r.right() - PAD, r.bottom() - PAD))
+}
+
+/// Whether `right` fits in a widget header next to `title` (the title may still be cut to ~80 px for it).
+fn head_fits(ui: &Ui, r: Rect, title: &str, right: &str) -> bool {
+    if right.is_empty() {
+        return false;
+    }
+    let room = r.width() - 2.0 * PAD - 22.0;
+    let tw = ui.painter().layout_no_wrap(title.to_string(), semi(13.0), Color32::WHITE).size().x;
+    let rw = ui.painter().layout_no_wrap(right.to_string(), font(12.0), Color32::WHITE).size().x;
+    tw.min(80.0) + 10.0 + rw <= room
+}
+
+/// Joins `parts` with dots, as many as fit in `w`.
+fn fit_parts(ui: &Ui, parts: &[String], f: egui::FontId, w: f32) -> String {
+    let mut out = String::new();
+    for s in parts.iter().filter(|s| !s.is_empty()) {
+        let next = if out.is_empty() { s.clone() } else { format!("{out}  \u{00B7}  {s}") };
+        if ui.painter().layout_no_wrap(next.clone(), f.clone(), Color32::WHITE).size().x > w {
+            break;
+        }
+        out = next;
+    }
+    out
+}
+
+/// 6.43 GiB -> "6.4", 63.7 -> "64"
+fn gbs(b: u64) -> String {
+    let g = b as f64 / 1_073_741_824.0;
+    if g >= 10.0 { format!("{g:.0}") } else { format!("{g:.1}") }
 }
 
 /// A flat button inside a widget. Clicks only count when the dashboard is live (not editing, not a preview).
@@ -174,10 +215,16 @@ fn btn(ui: &mut Ui, cx: &Cx, r: Rect, id: Id, g: &str, text: &str, accent: bool)
         ui.painter().rect_stroke(r, w::r(5), Stroke::new(1.0, p.control_border), StrokeKind::Inside);
     }
     let ink = if accent { ink_on(cx.acc) } else { p.text };
-    if text.is_empty() {
+    let room = r.width() - 10.0;
+    let tw = ui.painter().layout_no_wrap(text.to_string(), font(13.0), ink).size().x;
+    if text.is_empty() || (!g.is_empty() && tw > room) {
         ui.painter().text(r.center(), Align2::CENTER_CENTER, g, icon(13.0), ink);
-    } else if g.is_empty() {
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, text, font(13.0), ink);
+    } else if g.is_empty() || tw + 20.0 > room {
+        if tw > room {
+            elided(ui, pos2(r.left() + 6.0, r.center().y), text, font(13.0), ink, room);
+        } else {
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, text, font(13.0), ink);
+        }
     } else {
         let tg = ui.painter().layout_no_wrap(text.to_string(), font(13.0), ink);
         let tot = 14.0 + 6.0 + tg.size().x;
@@ -374,9 +421,9 @@ fn worldclocks(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
         let tw = tg.size().x;
         ui.painter().galley(pos2(row.right() - tw, row.center().y - tg.size().y / 2.0), tg, p.text);
         let off = clock::offset_from_here(&c.tz).map(clock::fmt_offset).unwrap_or_default();
-        let clip = ui.painter().with_clip_rect(Rect::from_min_max(row.min, pos2(row.right() - tw - 8.0, row.bottom())));
-        clip.text(pos2(row.left() + 16.0, row.center().y - 7.0), Align2::LEFT_CENTER, &c.name, font(13.0), p.text);
-        clip.text(pos2(row.left() + 16.0, row.center().y + 9.0), Align2::LEFT_CENTER, off, font(11.0), p.text3);
+        let room = row.right() - tw - 8.0 - (row.left() + 16.0);
+        elided(ui, pos2(row.left() + 16.0, row.center().y - 7.0), &c.name, font(13.0), p.text, room);
+        elided(ui, pos2(row.left() + 16.0, row.center().y + 9.0), &off, font(11.0), p.text3, room);
     }
 }
 
@@ -564,16 +611,17 @@ fn system(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     }
     let gpu = hw.gpu.clone().unwrap_or_default();
     let mem = hw.mem_used as f32 / hw.mem_total.max(1) as f32;
-    let items = [("CPU", hw.cpu / 100.0, p.cpu, format!("{:.1} GHz", hw.mhz / 1000.0)), ("GPU", gpu.util / 100.0, p.gpu, if wd.b("temp", true) { gpu.temp.map_or(String::new(), |t| format!("{t:.0} \u{00B0}C")) } else { String::new() }), ("RAM", mem, p.mem, human_size(hw.mem_used))];
-    let n = items.len() as f32;
+    let n = 3.0;
     let cw = body.width() / n;
+    let ram = if cw >= 76.0 { format!("{} / {} GB", gbs(hw.mem_used), gbs(hw.mem_total)) } else { format!("{} GB", gbs(hw.mem_used)) };
+    let items = [("CPU", hw.cpu / 100.0, p.cpu, if hw.mhz > 0.0 { format!("{:.1} GHz", hw.mhz / 1000.0) } else { String::new() }), ("GPU", gpu.util / 100.0, p.gpu, if wd.b("temp", true) { gpu.temp.map_or(String::new(), |t| format!("{t:.0} \u{00B0}C")) } else { String::new() }), ("RAM", mem, p.mem, ram)];
     let rad = (cw * 0.36).min((body.height() - 34.0) * 0.5).max(14.0);
     for (k, (name, frac, col, sub)) in items.iter().enumerate() {
         let c = pos2(body.left() + cw * (k as f32 + 0.5), body.top() + (body.height() - 34.0) / 2.0 + 2.0);
         cards::ring(ui.painter(), c, rad, (rad * 0.16).clamp(4.0, 9.0), *frac, p.g(if p.dark { 0x3A } else { 0xE2 }), *col);
         ui.painter().text(c, Align2::CENTER_CENTER, format!("{:.0}%", frac * 100.0), light((rad * 0.5).clamp(12.0, 26.0)), p.text);
         ui.painter().text(pos2(c.x, c.y + rad + 14.0), Align2::CENTER_CENTER, *name, semi(12.0), p.text);
-        if !sub.is_empty() {
+        if !sub.is_empty() && ui.painter().layout_no_wrap(sub.clone(), font(11.0), p.text3).size().x <= cw - 4.0 {
             ui.painter().text(pos2(c.x, c.y + rad + 30.0), Align2::CENTER_CENTER, sub, font(11.0), p.text3);
         }
     }
@@ -589,10 +637,10 @@ fn graph_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let (g, title, col, val, data, foot): (&str, &str, Color32, String, crate::sys::monitor::Series, String) = match wd.kind.as_str() {
         "gpu" => {
             let gg = hw.gpu.clone().unwrap_or_default();
-            (glyph::GPU, "GPU", p.gpu, format!("{:.0}%", gg.util), gg.util_hist.clone(), format!("{}  {}", gg.temp.map_or(String::new(), |t| format!("{t:.0} \u{00B0}C")), if gg.vram_total > 0 { format!("VRAM {} / {}", human_size(gg.vram_used), human_size(gg.vram_total)) } else { String::new() }))
+            (glyph::GPU, "GPU", p.gpu, format!("{:.0}%", gg.util), gg.util_hist.clone(), fit_parts(ui, &[gg.temp.map_or(String::new(), |t| format!("{t:.0} \u{00B0}C")), if gg.vram_total > 0 { format!("VRAM {} / {} GB", gbs(gg.vram_used), gbs(gg.vram_total)) } else { String::new() }], font(11.0), r.width() - 2.0 * PAD))
         }
-        "memory" => (glyph::MEMORY, "Memory", p.mem, format!("{:.0}%", hw.mem_used as f32 / hw.mem_total.max(1) as f32 * 100.0), hw.mem_hist.clone(), format!("{} of {}", human_size(hw.mem_used), human_size(hw.mem_total))),
-        _ => (glyph::PROCESSES, "CPU", p.cpu, format!("{:.0}%", hw.cpu), hw.cpu_hist.clone(), if hw.mhz > 0.0 { format!("{:.2} GHz  \u{00B7}  {} threads", hw.mhz / 1000.0, hw.threads) } else { String::new() }),
+        "memory" => (glyph::MEMORY, "Memory", p.mem, format!("{:.0}%", hw.mem_used as f32 / hw.mem_total.max(1) as f32 * 100.0), hw.mem_hist.clone(), format!("{} of {} GB", gbs(hw.mem_used), gbs(hw.mem_total))),
+        _ => (glyph::PROCESSES, "CPU", p.cpu, format!("{:.0}%", hw.cpu), hw.cpu_hist.clone(), if hw.mhz > 0.0 { fit_parts(ui, &[format!("{:.2} GHz", hw.mhz / 1000.0), format!("{} threads", hw.threads)], font(11.0), r.width() - 2.0 * PAD) } else { String::new() }),
     };
     let body = head(ui, cx, r, g, title, "");
     ui.painter().text(pos2(r.right() - PAD, r.top() + PAD + 8.0), Align2::RIGHT_CENTER, val, light(22.0), p.text);
@@ -604,7 +652,7 @@ fn graph_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
         chart::grid(ui.painter(), p, gr);
         chart::area(ui.painter(), gr, &data, 100.0, col, col.gamma_multiply(0.22));
     }
-    ui.painter().with_clip_rect(r).text(pos2(body.left(), body.bottom() - 4.0), Align2::LEFT_CENTER, foot, font(11.0), p.text3);
+    elided(ui, pos2(body.left(), body.bottom() - 4.0), &foot, font(11.0), p.text3, body.width());
     let resp = ui.interact(r, cx.id.with("g"), Sense::click());
     if cx.live && resp.clicked() {
         app.set_page(Page::Hardware);
@@ -615,7 +663,10 @@ fn network_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let p = cx.p;
     let n = net(app, cx);
     let a = n.adapters.iter().filter(|a| !a.gateway.is_empty()).max_by(|a, b| (a.recv + a.send).total_cmp(&(b.recv + b.send))).or(n.adapters.first()).cloned();
-    let body = head(ui, cx, r, "\u{E839}", a.as_ref().map_or("Network", |a| a.alias.as_str()), "");
+    let title = a.as_ref().map_or("Network", |a| a.alias.as_str()).to_string();
+    let top = a.as_ref().map(|a| format!("\u{2193} {}   \u{2191} {}", network::rate(a.recv), network::rate(a.send))).unwrap_or_default();
+    let in_head = head_fits(ui, r, &title, &top);
+    let body = head(ui, cx, r, "\u{E839}", &title, if in_head { &top } else { "" });
     let Some(a) = a else {
         if n.ready {
             empty_note(ui, cx, body, "Not connected");
@@ -623,10 +674,13 @@ fn network_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
         return;
     };
     let up = Color32::from_rgb(0xF7, 0x8B, 0x4A);
-    let top = format!("\u{2193} {}   \u{2191} {}", network::rate(a.recv), network::rate(a.send));
-    ui.painter().text(pos2(r.right() - PAD, r.top() + PAD + 8.0), Align2::RIGHT_CENTER, top, font(12.0), p.text2);
+    let mut gtop = body.top() + 6.0;
+    if !in_head {
+        elided(ui, pos2(body.left(), body.top() + 4.0), &top, font(12.0), p.text2, body.width());
+        gtop += 16.0;
+    }
     let ping = wd.b("ping", true);
-    let gr = Rect::from_min_max(pos2(body.left(), body.top() + 6.0), pos2(body.right(), body.bottom() - if ping { 22.0 } else { 0.0 }));
+    let gr = Rect::from_min_max(pos2(body.left(), gtop), pos2(body.right(), body.bottom() - if ping { 22.0 } else { 0.0 }));
     if gr.height() > 16.0 {
         chart::grid(ui.painter(), p, gr);
         let peak = a.recv_hist.iter().chain(a.send_hist.iter()).copied().filter(|v| v.is_finite()).fold(0.0f32, f32::max);
@@ -637,7 +691,8 @@ fn network_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     if ping {
         let ms = |v: Option<f32>| v.map_or("-".to_string(), |v| format!("{v:.0} ms"));
         let loss = if n.pings > 0 { n.lost as f32 / n.pings as f32 * 100.0 } else { 0.0 };
-        ui.painter().with_clip_rect(r).text(pos2(body.left(), body.bottom() - 4.0), Align2::LEFT_CENTER, format!("Ping {}  \u{00B7}  router {}  \u{00B7}  loss {loss:.1}%", ms(n.ping_web), ms(n.ping_gw)), font(11.0), p.text3);
+        let line = fit_parts(ui, &[format!("Ping {}", ms(n.ping_web)), format!("router {}", ms(n.ping_gw)), format!("loss {loss:.1}%")], font(11.0), body.width());
+        ui.painter().text(pos2(body.left(), body.bottom() - 4.0), Align2::LEFT_CENTER, line, font(11.0), p.text3);
     }
     let resp = ui.interact(r, cx.id.with("n"), Sense::click());
     if cx.live && resp.clicked() {
@@ -712,7 +767,10 @@ fn speed_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     // run / cancel
     let bw = 76.0;
     let br = Rect::from_min_size(pos2(r.right() - PAD - bw, r.bottom() - PAD - 26.0), vec2(bw, 26.0));
-    clip.text(pos2(col_r.left() + 1.0, col_r.top() + lh * 2.55), Align2::LEFT_CENTER, ping, font(12.0), p.text3);
+    let py = col_r.top() + lh * 1.8 + lh * 0.5 + 9.0;
+    if py + 6.0 <= body.bottom() + 2.0 && (gauge_on || py + 6.0 <= br.top() || col_r.width() - 80.0 >= 70.0) {
+        clip.text(pos2(col_r.left() + 1.0, py), Align2::LEFT_CENTER, ping, font(12.0), p.text3);
+    }
     if body.height() >= 56.0 {
         if running {
             if btn(ui, cx, br, cx.id.with("x"), "", "Cancel", false) {
@@ -742,9 +800,8 @@ fn disks(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
         let low = d.free < d.total / 10;
         let col = if low { RED } else { cx.acc };
         let name = format!("{}  {}", d.root.trim_end_matches('\\'), d.label);
-        let clip = ui.painter().with_clip_rect(Rect::from_min_size(pos2(body.left(), y), vec2(body.width() - 110.0, 20.0)));
-        clip.text(pos2(body.left(), y + 8.0), Align2::LEFT_CENTER, name, font(13.0), p.text);
-        ui.painter().text(pos2(body.right(), y + 8.0), Align2::RIGHT_CENTER, format!("{} free", human_size(d.free)), font(12.0), if low { RED } else { p.text2 });
+        let fr = ui.painter().text(pos2(body.right(), y + 8.0), Align2::RIGHT_CENTER, format!("{} free", human_size(d.free)), font(12.0), if low { RED } else { p.text2 });
+        elided(ui, pos2(body.left(), y + 8.0), &name, font(13.0), p.text, fr.left() - 10.0 - body.left());
         cards::progress(ui.painter(), p, Rect::from_min_size(pos2(body.left(), y + 20.0), vec2(body.width(), 6.0)), used as f32 / d.total.max(1) as f32, col);
     }
     let resp = ui.interact(r, cx.id.with("d"), Sense::click());
@@ -777,10 +834,9 @@ fn timers(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
         let frac = if t.total_ms > 0 { left as f32 / t.total_ms as f32 } else { 0.0 };
         let b = Rect::from_center_size(pos2(row.right() - 14.0, row.center().y), vec2(28.0, 28.0));
         let name = if t.name.is_empty() { "Timer".to_string() } else { t.name.clone() };
-        let clip = ui.painter().with_clip_rect(Rect::from_min_max(row.min, pos2(b.left() - 90.0, row.bottom())));
-        clip.text(pos2(row.left(), row.top() + 10.0), Align2::LEFT_CENTER, name, font(13.0), p.text);
         let ttxt = if t.ringing { "Time's up".to_string() } else { timer::fmt_short(left) };
-        ui.painter().text(pos2(b.left() - 8.0, row.top() + 10.0), Align2::RIGHT_CENTER, ttxt, semi(15.0), if t.ringing { RED } else if t.running() { cx.acc } else { p.text2 });
+        let tr = ui.painter().text(pos2(b.left() - 8.0, row.top() + 10.0), Align2::RIGHT_CENTER, ttxt, semi(15.0), if t.ringing { RED } else if t.running() { cx.acc } else { p.text2 });
+        elided(ui, pos2(row.left(), row.top() + 10.0), &name, font(13.0), p.text, tr.left() - 8.0 - row.left());
         cards::progress(ui.painter(), p, Rect::from_min_size(pos2(row.left(), row.bottom() - 8.0), vec2(b.left() - 8.0 - row.left(), 4.0)), frac, if t.running() { cx.acc } else { p.text3 });
         let g = if t.ringing { glyph::STOP } else if t.running() { glyph::PAUSE } else { glyph::PLAY };
         if btn(ui, cx, b, cx.id.with(("t", t.id)), g, "", false) {
@@ -799,11 +855,12 @@ fn timers(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
         }
     }
     if presets {
-        let opts = [("5 min", 300), ("15 min", 900), ("Focus 25", 1500)];
+        let opts = [("5 min", "5m", 300), ("15 min", "15m", 900), ("Focus 25", "25m", 1500)];
         let bw = (body.width() - 16.0) / 3.0;
-        for (k, (label, secs)) in opts.iter().enumerate() {
+        for (k, (label, short, secs)) in opts.iter().enumerate() {
             let br = Rect::from_min_size(pos2(body.left() + k as f32 * (bw + 8.0), body.bottom() - 30.0), vec2(bw, 30.0));
-            if btn(ui, cx, br, cx.id.with(("tp", k)), glyph::ADD, label, false) {
+            let short_on = bw < 84.0;
+            if btn(ui, cx, br, cx.id.with(("tp", k)), if short_on && bw < 60.0 { "" } else { glyph::ADD }, if short_on { short } else { label }, false) {
                 timer::add(app, label, *secs * 1000, true);
                 app.toast(format!("Started {label}"));
             }
@@ -834,10 +891,12 @@ fn stopwatch_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     if btn(ui, cx, Rect::from_min_size(pos2(body.left(), row), vec2(bw, bh)), cx.id.with("go"), if wch.running() { glyph::PAUSE } else { glyph::PLAY }, if wch.running() { "Stop" } else { "Start" }, true) {
         app.s.watch.toggle(now);
     }
-    if btn(ui, cx, Rect::from_min_size(pos2(body.left() + bw + 8.0, row), vec2(bw, bh)), cx.id.with("lap"), "", "Lap", false) {
+    // too narrow for words: icons on all three
+    let narrow = bw < 50.0;
+    if btn(ui, cx, Rect::from_min_size(pos2(body.left() + bw + 8.0, row), vec2(bw, bh)), cx.id.with("lap"), if narrow { glyph::FLAG } else { "" }, if narrow { "" } else { "Lap" }, false) {
         app.s.watch.lap(now);
     }
-    if btn(ui, cx, Rect::from_min_size(pos2(body.left() + 2.0 * (bw + 8.0), row), vec2(bw, bh)), cx.id.with("rs"), "", "Reset", false) {
+    if btn(ui, cx, Rect::from_min_size(pos2(body.left() + 2.0 * (bw + 8.0), row), vec2(bw, bh)), cx.id.with("rs"), if narrow { glyph::RESTART } else { "" }, if narrow { "" } else { "Reset" }, false) {
         app.s.watch.reset();
     }
 }
@@ -1068,10 +1127,10 @@ fn clipboard_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
             clipboard::Body::Files(f) => ("\u{E8A5}", if f.len() == 1 { std::path::Path::new(&f[0]).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default() } else { format!("{} files", f.len()) }),
         };
         ui.painter().text(pos2(row.left() + 16.0, row.center().y), Align2::CENTER_CENTER, g, icon(13.0), if it.pinned { cx.acc } else { p.text2 });
-        let clip = ui.painter().with_clip_rect(row.shrink2(vec2(6.0, 0.0)));
-        clip.text(pos2(row.left() + 32.0, row.center().y - 8.0), Align2::LEFT_CENTER, line, font(13.0), p.text);
-        let src = if it.source.is_empty() { String::new() } else { format!("{}  \u{00B7}  ", it.source) };
-        clip.text(pos2(row.left() + 32.0, row.center().y + 9.0), Align2::LEFT_CENTER, format!("{src}{}", clipboard::ago(now, it.at_ms)), font(11.0), p.text3);
+        let room = row.right() - 8.0 - (row.left() + 32.0);
+        elided(ui, pos2(row.left() + 32.0, row.center().y - 8.0), &line, font(13.0), p.text, room);
+        let sub = fit_parts(ui, &[it.source.clone(), clipboard::ago(now, it.at_ms)], font(11.0), room);
+        ui.painter().text(pos2(row.left() + 32.0, row.center().y + 9.0), Align2::LEFT_CENTER, sub, font(11.0), p.text3);
         if cx.live && resp.clicked() {
             copy = Some(i);
         }
@@ -1145,6 +1204,107 @@ fn alarms_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     }
 }
 
+// ---------------------------------------------------------------- health
+
+fn fitness_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
+    let p = cx.p;
+    let now = crate::sys::now_ms();
+    let today = calendar::today();
+    let streak = fitness::week_streak(&app.s.fitness.history, today);
+    let right = if streak > 1 { format!("{streak}-week streak") } else { String::new() };
+    let body = head(ui, cx, r, fitness::GLYPH, "Fitness", &right);
+    let bh = 30.0;
+    let br = Rect::from_min_max(pos2(body.left(), body.bottom() - bh), body.max);
+    if let Some(a) = app.s.fitness.active.clone() {
+        // a workout is going: how long, how far, back to it
+        let top = Rect::from_min_max(body.min, pos2(body.right(), br.top() - 6.0));
+        let (done, total) = a.lifts.iter().flat_map(|l| &l.sets).fold((0, 0), |(d, t), s| (d + s.done as usize, t + 1));
+        let t = fitness::mmss(now - a.start);
+        let size = fit(ui, &t, light, top.width(), (top.height() - 18.0).max(14.0), 16.0, 40.0);
+        let c = pos2(top.center().x, top.top() + (top.height() - 18.0) / 2.0);
+        ui.painter().text(c, Align2::CENTER_CENTER, t, light(size), cx.acc);
+        let sub = if total > 0 { format!("{} \u{00B7} {done} of {total} sets", a.name) } else { a.name.clone() };
+        let sg = ui.painter().layout_no_wrap(sub.clone(), font(12.0), p.text2).size().x.min(top.width());
+        elided(ui, pos2(top.center().x - sg / 2.0, top.bottom() - 8.0), &sub, font(12.0), p.text2, top.width());
+        if btn(ui, cx, br, cx.id.with("open"), "", "Back to it", true) {
+            app.set_page(Page::Fitness);
+        }
+        return;
+    }
+    // this week, Monday first: a dot per day you trained
+    let days = fitness::week_days(app);
+    let wd0 = today.weekday().num_days_from_monday() as usize;
+    let pitch = body.width() / 7.0;
+    let rad = (pitch * 0.36).min(10.0);
+    let y = body.top() + 22.0;
+    for (i, l) in ["M", "T", "W", "T", "F", "S", "S"].iter().enumerate() {
+        let x = body.left() + pitch * (i as f32 + 0.5);
+        ui.painter().text(pos2(x, body.top() + 3.0), Align2::CENTER_CENTER, *l, font(11.0), if i == wd0 { p.text } else { p.text3 });
+        let c = pos2(x, y + rad);
+        if days[i] {
+            ui.painter().circle_filled(c, rad, cx.acc);
+            ui.painter().text(c, Align2::CENTER_CENTER, glyph::CHECK, icon((rad * 0.9).max(7.0)), ink_on(cx.acc));
+        } else {
+            ui.painter().circle_filled(c, rad, p.g(if p.dark { 0x38 } else { 0xE4 }));
+        }
+        if i == wd0 {
+            ui.painter().circle_stroke(c, rad + 2.5, Stroke::new(1.5, p.text2));
+        }
+    }
+    let line_y = y + rad * 2.0 + 16.0;
+    if line_y + 8.0 <= br.top() - 4.0 {
+        elided(ui, pos2(body.left(), line_y), &fitness::tile_line(app), font(12.0), p.text2, body.width());
+    }
+    if btn(ui, cx, br, cx.id.with("go"), glyph::PLAY, "Start workout", true) {
+        fitness::start_workout(app, None);
+        app.set_page(Page::Fitness);
+    }
+}
+
+fn calories_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
+    let p = cx.p;
+    let today = calendar::today();
+    let goal = app.s.calories.goal;
+    let left = calories::left(app, today);
+    let body = head(ui, cx, r, calories::GLYPH, "Calories", &format!("goal {}", fitness::thousands(goal)));
+    let bh = 30.0;
+    let br = Rect::from_min_max(pos2(body.left(), body.bottom() - bh), body.max);
+    let top = Rect::from_min_max(body.min, pos2(body.right(), br.top() - 8.0));
+    let macros_on = top.width() >= 190.0 && top.height() >= 48.0;
+    let rad = (top.height() / 2.0).min(if macros_on { top.width() * 0.22 } else { top.width() / 2.0 }).max(12.0);
+    let c = pos2(if macros_on { top.left() + rad + 2.0 } else { top.center().x }, top.center().y);
+    let eaten = calories::eaten(app, today);
+    // goal plus what workouts earned back
+    let budget = (left + eaten).max(1.0);
+    let over = left < 0.0;
+    cards::ring(ui.painter(), c, rad, (rad * 0.16).clamp(4.0, 8.0), (eaten / budget).min(1.0), p.g(if p.dark { 0x3A } else { 0xE2 }), if over { RED } else { cx.acc });
+    let n = fitness::thousands(left.abs());
+    ui.painter().text(c - vec2(0.0, rad * 0.14), Align2::CENTER_CENTER, n, light((rad * 0.42).clamp(12.0, 24.0)), p.text);
+    if rad >= 26.0 {
+        ui.painter().text(c + vec2(0.0, rad * 0.32), Align2::CENTER_CENTER, if over { "over" } else { "left" }, font(11.0), if over { RED } else { p.text3 });
+    }
+    if macros_on {
+        let mx = c.x + rad + 18.0;
+        let mw = top.right() - mx;
+        let got = calories::macros(app, today);
+        let want = calories::macro_goals(goal, app.s.calories.split);
+        let rows = [("Protein", calories::PROTEIN), ("Carbs", calories::CARBS), ("Fat", calories::FAT)];
+        let rh = (top.height() / 3.0).clamp(16.0, 30.0);
+        let y0 = top.center().y - rh * 1.5;
+        for (i, (name, col)) in rows.iter().enumerate() {
+            let y = y0 + rh * i as f32;
+            let ty = y + rh * 0.5 - 4.0;
+            ui.painter().text(pos2(mx, ty), Align2::LEFT_CENTER, *name, font(11.0), p.text2);
+            ui.painter().text(pos2(top.right(), ty), Align2::RIGHT_CENTER, format!("{:.0} / {:.0} g", got[i], want[i]), font(11.0), p.text3);
+            cards::progress(ui.painter(), p, Rect::from_min_size(pos2(mx, ty + 8.0), vec2(mw, 3.0)), got[i] / want[i].max(1.0), *col);
+        }
+    }
+    if btn(ui, cx, br, cx.id.with("add"), glyph::ADD, "Log food", true) {
+        calories::open_add(app, None);
+        app.set_page(Page::Calories);
+    }
+}
+
 // ---------------------------------------------------------------- authenticator + app updates
 
 fn auth_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
@@ -1202,11 +1362,13 @@ fn auth_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
         ui.painter().galley(pos2(x - cw, row.center().y - cg.size().y / 2.0), cg, p.text);
         // names, clipped before the code
         let nx = ic.right() + 10.0;
-        let room = (x - cw - 10.0 - nx).max(20.0);
+        let room = x - cw - 10.0 - nx;
         let two = !e.issuer.is_empty() && !e.name.is_empty();
-        crate::ui::setup::elided(ui, pos2(nx, row.center().y - if two { 7.0 } else { 0.0 }), e.title(), semi(13.0), p.text, room);
-        if two {
-            crate::ui::setup::elided(ui, pos2(nx, row.center().y + 9.0), &e.name, font(11.0), p.text3, room);
+        if room >= 36.0 {
+            elided(ui, pos2(nx, row.center().y - if two { 7.0 } else { 0.0 }), e.title(), semi(13.0), p.text, room);
+            if two {
+                elided(ui, pos2(nx, row.center().y + 9.0), &e.name, font(11.0), p.text3, room);
+            }
         }
         if cx.live && resp.clicked() {
             copy = Some(e.clone());
@@ -1269,10 +1431,18 @@ fn apps_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
                 Some(JobState::Failed(_)) => ("Failed".to_string(), RED),
                 _ => (format!("{} \u{2192} {}", inst.version, inst.update.clone().unwrap_or_default()), p.text3),
             };
+            let name_room = |s: &str| row.right() - 8.0 - ui.painter().layout_no_wrap(s.to_string(), font(11.0), scol).size().x - 10.0 - ic.right() - 10.0;
+            let mut state = state;
+            if name_room(&state) < 64.0 && job.is_none() {
+                state = inst.update.clone().unwrap_or_default();
+            }
+            if name_room(&state) < 40.0 {
+                state.clear();
+            }
             let sg = ui.painter().layout_no_wrap(state, font(11.0), scol);
             let sw = sg.size().x;
             ui.painter().galley(pos2(row.right() - 8.0 - sw, row.center().y - sg.size().y / 2.0), sg, scol);
-            crate::ui::setup::elided(ui, pos2(ic.right() + 10.0, row.center().y), d.name, font(13.0), p.text, (row.right() - 8.0 - sw - 10.0 - ic.right() - 10.0).max(20.0));
+            elided(ui, pos2(ic.right() + 10.0, row.center().y), d.name, font(13.0), p.text, row.right() - 8.0 - sw - 10.0 - ic.right() - 10.0);
         }
     }
     if foot {

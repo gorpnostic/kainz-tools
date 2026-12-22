@@ -269,7 +269,7 @@ fn week_start(d: NaiveDate) -> NaiveDate {
     d - Duration::days(d.weekday().num_days_from_monday() as i64)
 }
 
-fn mmss(ms: i64) -> String {
+pub fn mmss(ms: i64) -> String {
     let s = (ms.max(0) / 1000) as u64;
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }
 }
@@ -328,6 +328,20 @@ fn previous<'a>(hist: &'a [Workout], ex: &str) -> Option<&'a Lift> {
 
 /// Weeks in a row with at least one workout, counting back from this week (or last week, if this week has
 /// none yet).
+/// Monday to Sunday of this week: whether anything was logged that day.
+pub fn week_days(app: &App) -> [bool; 7] {
+    let today = super::calendar::today();
+    let ws = week_start(today);
+    let mut out = [false; 7];
+    for wk in &app.s.fitness.history {
+        let d = local_day(wk.start);
+        if d >= ws && d <= today {
+            out[(d - ws).num_days().clamp(0, 6) as usize] = true;
+        }
+    }
+    out
+}
+
 pub fn week_streak(hist: &[Workout], today: NaiveDate) -> u32 {
     let weeks: std::collections::HashSet<NaiveDate> = hist.iter().map(|wk| week_start(local_day(wk.start))).collect();
     let mut wk = week_start(today);

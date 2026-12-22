@@ -21,9 +21,9 @@ const CHEVRON_LEFT: &str = "\u{E76B}";
 pub fn hue() -> Color32 {
     Color32::from_rgb(0x8C, 0xC8, 0x4B)
 }
-const PROTEIN: Color32 = Color32::from_rgb(0x5B, 0x9B, 0xF5);
-const CARBS: Color32 = Color32::from_rgb(0xF2, 0xB1, 0x3A);
-const FAT: Color32 = Color32::from_rgb(0xE8, 0x6A, 0xC5);
+pub const PROTEIN: Color32 = Color32::from_rgb(0x5B, 0x9B, 0xF5);
+pub const CARBS: Color32 = Color32::from_rgb(0xF2, 0xB1, 0x3A);
+pub const FAT: Color32 = Color32::from_rgb(0xE8, 0x6A, 0xC5);
 const WATER: Color32 = Color32::from_rgb(0x4F, 0xB3, 0xF6);
 const OVER: Color32 = Color32::from_rgb(0xF0, 0x6A, 0x6A);
 
@@ -313,6 +313,21 @@ struct GoalForm {
 
 // ---------------------------------------------------------------- numbers
 
+/// Opens "Add food" on today, for `meal` or the one that fits the time of day.
+pub fn open_add(app: &mut App, meal: Option<usize>) {
+    let m = meal.unwrap_or_else(|| {
+        let h = chrono::Timelike::hour(&chrono::Local::now());
+        match h {
+            4..=10 => 0,
+            11..=15 => 1,
+            16..=21 => 2,
+            _ => 3,
+        }
+    });
+    app.calories.day = None;
+    app.calories.add = Some(Add::new(m));
+}
+
 pub fn today() -> NaiveDate {
     super::calendar::today()
 }
@@ -329,7 +344,7 @@ pub fn eaten(app: &App, d: NaiveDate) -> f32 {
     day(app, d).map_or(0.0, |x| x.items.iter().map(|e| e.kcal()).sum())
 }
 
-fn macros(app: &App, d: NaiveDate) -> [f32; 3] {
+pub fn macros(app: &App, d: NaiveDate) -> [f32; 3] {
     let mut m = [0.0; 3];
     if let Some(x) = day(app, d) {
         for e in &x.items {

@@ -1621,12 +1621,12 @@ fn library(app: &mut App, ctx: &egui::Context, content: Rect) {
     app.dash.lib_opened = true;
     egui::Area::new(Id::new("dash-lib-smoke")).fade_in(false).order(egui::Order::Foreground).fixed_pos(content.min).show(ctx, |ui| {
         ui.set_min_size(content.size());
-        ui.painter().rect_filled(content, 0.0, Color32::from_black_alpha(((if p.dark { 110.0 } else { 70.0 }) * t) as u8));
+        ui.painter().rect_filled(content, 0.0, Color32::from_black_alpha(((if p.dark { 150.0 } else { 90.0 }) * t) as u8));
         if ui.interact(content, Id::new("dash-lib-out"), Sense::click()).clicked() {
             app.dash.library = false;
         }
     });
-    let size = vec2((content.width() - 64.0).min(1000.0), (content.height() - 48.0).min(700.0));
+    let size = vec2((content.width() - 48.0).min(1080.0), (content.height() - 40.0).min(760.0));
     let pr = Rect::from_center_size(content.center() + vec2(0.0, 12.0 * (1.0 - t)), size);
     egui::Area::new(Id::new("dash-lib")).fade_in(false).order(egui::Order::Tooltip).fixed_pos(pr.min).show(ctx, |ui| {
         ui.set_min_size(pr.size());
@@ -1666,7 +1666,8 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
     let cats: Vec<&str> = CATS_PLUS.to_vec();
     let mut y = pr.top() + 70.0;
     let rail = 188.0;
-    for (i, c) in cats.iter().enumerate() {
+    for (k, c) in cats.iter().enumerate() {
+        let i = CAT_IDX[k];
         let r = Rect::from_min_size(pos2(pr.left() + 14.0, y), vec2(rail - 18.0, 36.0));
         let resp = ui.interact(r, Id::new(("dlcat", i)), Sense::click());
         let on = q.is_empty() && app.dash.lib_cat == i;
@@ -1676,9 +1677,9 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
         } else if resp.hovered() {
             ui.painter().rect_filled(r, w::r(5), p.hover.gamma_multiply(0.6));
         }
-        ui.painter().text(pos2(r.left() + 16.0, r.center().y), Align2::CENTER_CENTER, CAT_GLYPHS[i], icon(13.0), if on { p.accent } else { p.text2 });
+        ui.painter().text(pos2(r.left() + 16.0, r.center().y), Align2::CENTER_CENTER, CAT_GLYPHS[k], icon(13.0), if on { p.accent } else { p.text2 });
         ui.painter().text(pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, *c, if on { semi(14.0) } else { font(14.0) }, p.text);
-        let n = if i == 6 { gallery(app).len() } else { spec_count(i) };
+        let n = if i == PICS { gallery(app).len() } else { spec_count(i) };
         if n > 0 {
             ui.painter().text(pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, n.to_string(), font(12.0), p.text3);
         }
@@ -1695,14 +1696,14 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(area).id_salt("dlib-c"));
     cui.set_clip_rect(area);
     let cat = app.dash.lib_cat;
-    let pictures = q.is_empty() && cat == 6;
+    let pictures = q.is_empty() && cat == PICS;
     egui::ScrollArea::vertical().id_salt(("dlib-s", cat)).auto_shrink([false, false]).show(&mut cui, |ui| {
         let h = app.dash.lib_h.max(area.height());
         let (r, _) = ui.allocate_exact_size(vec2(area.width() - 14.0, h), Sense::hover());
         let gap = 14.0;
         let cols = ((r.width() + gap) / (230.0 + gap)).floor().max(1.0) as usize;
         let cw = (r.width() - gap * (cols as f32 - 1.0)) / cols as f32;
-        let ch = 206.0;
+        let ch = 232.0;
         let mut n = 0usize;
         let slot = |n: usize| Rect::from_min_size(pos2(r.left() + (n % cols) as f32 * (cw + gap), r.top() + 4.0 + (n / cols) as f32 * (ch + gap)), vec2(cw, ch));
         if pictures {
@@ -1758,8 +1759,11 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
     });
 }
 
-const CATS_PLUS: [&str; 7] = [CATS[0], CATS[1], CATS[2], CATS[3], CATS[4], CATS[5], "Pictures"];
-const CAT_GLYPHS: [&str; 7] = ["\u{F0E2}", "\u{E917}", "\u{E950}", "\u{E8A9}", "\u{E90F}", "\u{E790}", "\u{EB9F}"];
+/// The library's rail: Health sits with the other kinds, Pictures (index PICS) last.
+const CATS_PLUS: [&str; 8] = [CATS[0], CATS[1], CATS[2], CATS[6], CATS[3], CATS[4], CATS[5], "Pictures"];
+const CAT_IDX: [usize; 8] = [0, 1, 2, 6, 3, 4, 5, PICS];
+const CAT_GLYPHS: [&str; 8] = ["\u{F0E2}", "\u{E917}", "\u{E950}", crate::ui::fitness::GLYPH, "\u{E8A9}", "\u{E90F}", "\u{E790}", "\u{EB9F}"];
+const PICS: usize = 7;
 
 fn spec_count(cat: usize) -> usize {
     SPECS.iter().filter(|s| cat == 0 || s.cat == cat).count()
@@ -1771,12 +1775,12 @@ use kinds::{CATS, SPECS};
 fn lib_card(app: &mut App, ui: &mut Ui, cr: Rect, si: usize) -> bool {
     let p = app.pal.clone();
     let s = &SPECS[si];
-    let resp = ui.interact(cr, Id::new(("dlib-card", si)), Sense::click());
-    let hov = ui.ctx().animate_bool_with_time(Id::new(("dlib-h", si)), resp.hovered(), 0.12);
+    let hovered = ui.rect_contains_pointer(cr) && ui.clip_rect().contains(ui.ctx().pointer_hover_pos().unwrap_or_default());
+    let hov = ui.ctx().animate_bool_with_time(Id::new(("dlib-h", si)), hovered, 0.12);
     ui.painter().rect_filled(cr, w::r(8), p.card);
     ui.painter().rect_stroke(cr, w::r(8), Stroke::new(1.0, if hov > 0.0 { crate::theme::mix(p.card_border, p.accent, hov) } else { p.card_border }), StrokeKind::Inside);
     // the stage: a strip of page background with the widget on it
-    let stage = Rect::from_min_size(cr.min + vec2(1.0, 1.0), vec2(cr.width() - 2.0, 130.0));
+    let stage = Rect::from_min_size(cr.min + vec2(1.0, 1.0), vec2(cr.width() - 2.0, 146.0));
     ui.painter().rect_filled(stage, egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 }, p.window);
     cards::glow(ui.painter(), stage, pos2(stage.right() - 30.0, stage.top() + 20.0), 160.0, s.hue, 0.10 + 0.08 * hov);
     let mut v = kinds::make(s.id, 0);
@@ -1785,14 +1789,21 @@ fn lib_card(app: &mut App, ui: &mut Ui, cr: Rect, si: usize) -> bool {
     }
     let pad = 14.0;
     let inner = stage.shrink(pad);
-    let pv = if s.size.1 <= 2 { Rect::from_center_size(inner.center(), vec2(inner.width(), 62.0)) } else { inner };
-    let pv = pv.translate(vec2(0.0, -3.0 * hov));
+    let sc = 0.8;
+    let vsize = if s.size.1 <= 2 { vec2(inner.width(), 62.0) / sc } else { inner.size() / sc };
+    let target = Rect::from_center_size(inner.center() + vec2(0.0, -3.0 * hov), vsize * sc);
+    let vr = Rect::from_min_size(target.min, vsize);
+    let tf = egui::emath::TSTransform::new(target.min.to_vec2() * (1.0 - sc), sc);
+    let vis = target.intersect(ui.clip_rect()).intersect(stage);
     let style = if v.style == 0 { 1 } else { v.style };
-    card_bg(app, ui, pv, style, &p);
-    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(pv).id_salt(("dlib-pv", si)));
-    cui.set_clip_rect(pv.intersect(ui.clip_rect()).intersect(stage));
-    let cx = Cx { p: &p, live: false, preview: true, acc: p.accent, id: Id::new(("dlp", si)) };
-    (s.draw)(app, &mut cui, pv, &mut v, &cx);
+    ui.with_visual_transform(tf, |ui| {
+        ui.set_clip_rect(tf.inverse() * vis);
+        card_bg(app, ui, vr, style, &p);
+        let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(vr).id_salt(("dlib-pv", si)));
+        cui.set_clip_rect(tf.inverse() * vis);
+        let cx = Cx { p: &p, live: false, preview: true, acc: p.accent, id: Id::new(("dlp", si)) };
+        (s.draw)(app, &mut cui, vr, &mut v, &cx);
+    });
     // name + blurb
     cards::badge(ui.painter(), pos2(cr.left() + 24.0, stage.bottom() + 26.0), 13.0, s.glyph, s.hue);
     ui.painter().text(pos2(cr.left() + 44.0, stage.bottom() + 26.0), Align2::LEFT_CENTER, s.name, semi(14.0), p.text);
@@ -1805,7 +1816,8 @@ fn lib_card(app: &mut App, ui: &mut Ui, cr: Rect, si: usize) -> bool {
         ui.painter().circle_filled(c, 13.0, p.accent.gamma_multiply(hov));
         ui.painter().text(c, Align2::CENTER_CENTER, glyph::ADD, icon(11.0), p.on_accent.gamma_multiply(hov));
     }
-    resp.clicked()
+    // last, so it sits above anything the preview registered
+    ui.interact(cr, Id::new(("dlib-card", si)), Sense::click()).clicked()
 }
 
 // ---------------------------------------------------------------- pictures
@@ -2046,7 +2058,7 @@ pub fn demo(app: &mut App, tab: usize) {
             if tab == 4 {
                 app.dash.edit = true;
                 app.dash.library = true;
-                app.dash.lib_cat = 6;
+                app.dash.lib_cat = PICS;
             }
         }
         5 => {
@@ -2086,6 +2098,23 @@ pub fn demo(app: &mut App, tab: usize) {
                 let wid = app.s.dash.boards.last().unwrap().widgets[0].id;
                 app.dash.action_edit = Some(actions::Edit { wid, idx: Some(3), a: actions::templates()[3].clone() });
             }
+        }
+        8 | 9 => {
+            // every widget at its smallest (8) or default (9) size, for checking cramped layouts
+            let mut next = app.s.dash.next_id;
+            let mut widgets: Vec<Widget> = Vec::new();
+            for s in SPECS.iter().filter(|s| !matches!(s.id, "greeting" | "tools" | "image")) {
+                let (wd, ht) = if tab == 8 { s.min } else { s.size };
+                let (wd, ht) = (wd.max(4), ht.max(2));
+                let mut v = kinds::make(s.id, next);
+                next += 1;
+                let (x, y) = free_spot(&widgets, wd, ht);
+                (v.x, v.y, v.w, v.h, v.free) = (x, y, wd, ht, false);
+                widgets.push(v);
+            }
+            app.s.dash.boards.push(Board { name: "Sizes".into(), widgets, ..Default::default() });
+            app.s.dash.next_id = next;
+            app.s.dash.active = app.s.dash.boards.len() - 1;
         }
         _ => {}
     }
