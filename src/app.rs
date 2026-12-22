@@ -15,6 +15,8 @@ pub enum Page {
     Timer,
     Alarms,
     Stopwatch,
+    Fitness,
+    Calories,
     Calc,
     Graph,
     Compress,
@@ -38,8 +40,16 @@ impl Page {
     pub fn hideable(self) -> bool {
         !matches!(self, Page::Home | Page::Settings)
     }
-    pub const NAV: [Page; 22] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Find, Page::Clipboard, Page::Auth, Page::Color, Page::Timer, Page::Alarms, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
-    pub const TOOLS: [Page; 19] = [Page::Calendar, Page::Find, Page::Clipboard, Page::Auth, Page::Color, Page::Timer, Page::Alarms, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
+    /// Home, then every group in order (the nav pane, Ctrl+1..9, search)
+    pub const NAV: [Page; 24] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input];
+    pub const TOOLS: [Page; 21] = [Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input];
+    /// The nav pane's groups (captions), in NAV order after Home.
+    pub const GROUPS: [(&'static str, &'static [Page]); 4] = [
+        ("Today", &[Page::Weather, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch]),
+        ("Health", &[Page::Fitness, Page::Calories]),
+        ("Tools", &[Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox]),
+        ("PC", &[Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input]),
+    ];
     pub fn title(self) -> &'static str {
         match self {
             Page::Home => "Home",
@@ -48,6 +58,8 @@ impl Page {
             Page::Color => "Color",
             Page::Timer => "Timers",
             Page::Alarms => "Alarms",
+            Page::Fitness => "Fitness",
+            Page::Calories => "Calories",
             Page::Stopwatch => "Stopwatch",
             Page::Calc => "Calculator",
             Page::Graph => "Graphing",
@@ -75,6 +87,8 @@ impl Page {
             Page::Color => "Picker, palettes, gradients, contrast checks",
             Page::Timer => "Several countdowns at once, any sound",
             Page::Alarms => "Wake-ups, weekly and yearly alarms, any sound",
+            Page::Fitness => "Workouts, sets, cardio, streaks, body weight",
+            Page::Calories => "What you eat by meal, macros, a daily goal",
             Page::Stopwatch => "Laps with best and worst split",
             Page::Calc => "Type or click, history, hex and binary",
             Page::Graph => "Plot functions, trace, find roots",
@@ -101,6 +115,8 @@ impl Page {
             Page::Clock => "clock world time zone timezone offset utc city",
             Page::Timer => "countdown alarm pomodoro",
             Page::Alarms => "alarm clock wake up morning reminder daily weekly monthly yearly birthday snooze ring ringtone sound",
+            Page::Fitness => "gym workout exercise lift lifting weights sets reps routine run running cardio rest timer streak body weight pr health training",
+            Page::Calories => "calorie counter food diet meal nutrition macros protein carbs fat water kcal health log tracker",
             Page::Stopwatch => "lap split time",
             Page::Calc => "math calc maths",
             Page::Graph => "plot function chart graphing calculator",
@@ -129,6 +145,8 @@ impl Page {
             Page::Color => glyph::EYEDROPPER,
             Page::Timer => glyph::CLOCK,
             Page::Alarms => ui::alarms::GLYPH,
+            Page::Fitness => ui::fitness::GLYPH,
+            Page::Calories => ui::calories::GLYPH,
             Page::Stopwatch => glyph::STOPWATCH,
             Page::Calc => glyph::CALC,
             Page::Graph => glyph::CHART,
@@ -156,6 +174,8 @@ impl Page {
             Page::Clock => Color32::from_rgb(0x7A, 0x9B, 0xFF),
             Page::Timer => Color32::from_rgb(0xF2, 0xA3, 0x3A),
             Page::Alarms => Color32::from_rgb(0xF0, 0x6E, 0x5A),
+            Page::Fitness => ui::fitness::hue(),
+            Page::Calories => ui::calories::hue(),
             Page::Stopwatch => Color32::from_rgb(0x4C, 0xC2, 0xA0),
             Page::Calc => Color32::from_rgb(0x5B, 0x9B, 0xF5),
             Page::Graph => Color32::from_rgb(0x9C, 0x7B, 0xF2),
@@ -187,6 +207,8 @@ impl Page {
             Page::Color => "color",
             Page::Timer => "timer",
             Page::Alarms => "alarms",
+            Page::Fitness => "fitness",
+            Page::Calories => "calories",
             Page::Stopwatch => "stopwatch",
             Page::Calc => "calc",
             Page::Graph => "graph",
@@ -298,6 +320,10 @@ pub struct Saved {
     pub calendar: ui::calendar::Saved,
     pub auth: ui::auth::Saved,
     pub alarms: ui::alarms::Saved,
+    pub fitness: ui::fitness::Saved,
+    pub calories: ui::calories::Saved,
+    /// nav groups folded shut (their captions)
+    pub nav_folded: Vec<String>,
     pub clipboard: ui::clipboard::Saved,
     pub disk: ui::disk::Saved,
     pub speed: ui::speed::Saved,
@@ -348,6 +374,9 @@ impl Default for Saved {
             calendar: Default::default(),
             auth: Default::default(),
             alarms: Default::default(),
+            fitness: Default::default(),
+            calories: Default::default(),
+            nav_folded: Vec::new(),
             clipboard: Default::default(),
             disk: Default::default(),
             speed: Default::default(),
@@ -442,6 +471,10 @@ pub struct App {
     pub apps: ui::apps::State,
     pub auth: ui::auth::State,
     pub alarms: ui::alarms::State,
+    pub fitness: ui::fitness::State,
+    pub calories: ui::calories::State,
+    /// how far the nav list is scrolled (when it's taller than the window)
+    pub nav_scroll: f32,
     pub sound_popup: Option<ui::sounds::Popup>,
     pub dash: ui::dash::State,
     /// custom themes in the themes folder
@@ -502,6 +535,9 @@ impl App {
             speed: Default::default(),
             apps: Default::default(),
             alarms: Default::default(),
+            fitness: Default::default(),
+            calories: Default::default(),
+            nav_scroll: 0.0,
             sound_popup: None,
             auth: Default::default(),
             dash: Default::default(),
@@ -534,6 +570,8 @@ impl App {
                 Page::Apps => ui::apps::demo(&mut app, t),
                 Page::Auth => ui::auth::demo(&mut app, t),
                 Page::Alarms => ui::alarms::demo(&mut app, t),
+                Page::Fitness => ui::fitness::demo(&mut app, t),
+                Page::Calories => ui::calories::demo(&mut app, t),
                 Page::Calc => {
                     app.s.calc.sci = t == 1;
                     if t == 1 {
@@ -794,6 +832,7 @@ impl App {
         ui::color::pump(self);
         ui::timer::tick(self);
         ui::alarms::tick(self);
+        ui::fitness::pump(self);
         ui::dash::actions::pump(self);
         ui::weather::pump(self);
         ui::clock::pump(self);
@@ -899,6 +938,8 @@ impl App {
             Page::Color => ui::color::show(self, &mut cui, content),
             Page::Timer => ui::timer::show(self, &mut cui, content),
             Page::Alarms => ui::alarms::show(self, &mut cui, content),
+            Page::Fitness => ui::fitness::show(self, &mut cui, content),
+            Page::Calories => ui::calories::show(self, &mut cui, content),
             Page::Stopwatch => ui::stopwatch::show(self, &mut cui, content),
             Page::Calc => ui::calc::show(self, &mut cui, content),
             Page::Graph => ui::graph::show(self, &mut cui, content),
@@ -960,6 +1001,9 @@ impl App {
             Page::Auth if !self.auth_empty() => 100, // the countdown rings
             Page::Timer if timers_running => 50,
             _ if ui::alarms::ringing(self) => 50, // the banner's pulse
+            Page::Fitness if ui::fitness::resting(self) => 100, // the rest ring
+            _ if ui::fitness::resting(self) => 250, // the chime when rest is over
+            _ if ui::fitness::active(self) => 1000 - (crate::sys::now_ms() % 1000) as u64 + 5, // the workout clock + nav badge
             Page::Alarms => 15_000,
             Page::Home if watch_running => 100,
             _ if busy => 100,
@@ -1165,38 +1209,112 @@ impl App {
         if w::icon_button(ui, &p, hb, Id::new("hamburger"), glyph::HAMBURGER, 16.0).clicked() {
             self.s.nav_open = !self.s.nav_open;
         }
-        let mut y = rect.top() + 44.0;
         let mut clicked = None;
         let mut sel_y = None;
-        // squeeze the spacing on short windows so the list never runs into Settings
-        let room = rect.bottom() - 52.0 - y - 6.0;
-        let nav = self.nav_pages();
-        let step = (room / nav.len() as f32).clamp(28.0, 40.0);
-        for (i, pg) in nav.iter().enumerate() {
-            let badge = self.nav_badge(*pg);
-            if self.page == *pg {
-                sel_y = Some(y + (step - 4.0).min(36.0) / 2.0);
+        // the list: Home, a divider, then the groups under small captions (foldable); Settings sits apart at the
+        // bottom. It scrolls when it doesn't fit.
+        let list = Rect::from_min_max(pos2(rect.left(), rect.top() + 42.0), pos2(rect.right(), rect.bottom() - 58.0));
+        enum Row {
+            Item(Page),
+            Divider,
+            Caption(&'static str, bool),
+        }
+        let mut rows = vec![Row::Item(Page::Home), Row::Divider];
+        for (name, pages) in Page::GROUPS {
+            let shown: Vec<Page> = pages.iter().copied().filter(|pg| self.shown(*pg)).collect();
+            if shown.is_empty() {
+                continue;
             }
-            if nav_item(ui, &p, *pg, Rect::from_min_size(pos2(rect.left() + 4.0, y), vec2(rect.width() - 8.0, (step - 4.0).min(36.0))), self.page == *pg, open, badge) {
-                clicked = Some(*pg);
+            let folded = open && self.s.nav_folded.iter().any(|f| f == name);
+            rows.push(if open { Row::Caption(name, folded) } else { Row::Divider });
+            for pg in shown {
+                // a folded group still shows the page you're on
+                if !folded || pg == self.page {
+                    rows.push(Row::Item(pg));
+                }
             }
-            y += if i == 0 { step + 6.0 } else { step };
-            if i == 0 && open {
-                // thin divider between Home and the tools
-                ui.painter().rect_filled(Rect::from_min_size(pos2(rect.left() + 16.0, y - 7.0), vec2(rect.width() - 32.0, 1.0)), 0.0, p.divider);
+        }
+        let row_h = |r: &Row| match r {
+            Row::Item(_) => 36.0,
+            Row::Divider => 13.0,
+            Row::Caption(..) => 30.0,
+        };
+        let total: f32 = rows.iter().map(row_h).sum();
+        let max_scroll = (total - list.height()).max(0.0);
+        if max_scroll > 0.0 && ui.rect_contains_pointer(list) {
+            self.nav_scroll -= ui.input(|i| i.smooth_scroll_delta.y);
+        }
+        self.nav_scroll = self.nav_scroll.clamp(0.0, max_scroll);
+        let mut lui = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        lui.set_clip_rect(list.intersect(ui.clip_rect()));
+        let mut y = list.top() - self.nav_scroll;
+        let mut fold = None;
+        for row in &rows {
+            let h = row_h(row);
+            match row {
+                Row::Item(pg) => {
+                    let ir = Rect::from_min_size(pos2(rect.left() + 4.0, y + 1.0), vec2(rect.width() - 8.0, 34.0));
+                    if self.page == *pg {
+                        sel_y = Some(ir.center().y);
+                    }
+                    if y + h > list.top() && y < list.bottom() && nav_item(&mut lui, &p, *pg, ir, self.page == *pg, open, self.nav_badge(*pg)) {
+                        clicked = Some(*pg);
+                    }
+                }
+                Row::Divider => {
+                    lui.painter().rect_filled(Rect::from_min_size(pos2(rect.left() + 16.0, y + 6.0), vec2((rect.width() - 32.0).max(16.0), 1.0)), 0.0, p.divider);
+                }
+                Row::Caption(name, folded) => {
+                    let cr = Rect::from_min_size(pos2(rect.left() + 4.0, y + 4.0), vec2(rect.width() - 8.0, 24.0));
+                    let resp = lui.interact(cr, Id::new("nav-group").with(*name), Sense::click());
+                    let col = if resp.hovered() { p.text } else { p.text3 };
+                    lui.painter().text(pos2(cr.left() + 12.0, cr.center().y + 2.0), Align2::LEFT_CENTER, *name, semi(12.0), col);
+                    if resp.hovered() || *folded {
+                        let g = if *folded { glyph::CHEVRON_RIGHT_SMALL } else { glyph::CHEVRON_DOWN_SMALL };
+                        lui.painter().text(pos2(cr.right() - 14.0, cr.center().y + 2.0), Align2::CENTER_CENTER, g, icon(9.0), col);
+                    }
+                    if resp.on_hover_text(if *folded { "Show this group" } else { "Fold this group" }).clicked() {
+                        fold = Some(name.to_string());
+                    }
+                }
             }
+            y += h;
+        }
+        if let Some(name) = fold {
+            if self.s.nav_folded.contains(&name) {
+                self.s.nav_folded.retain(|f| *f != name);
+            } else {
+                self.s.nav_folded.push(name);
+            }
+        }
+        // fades where the list is cut off
+        let bg = p.window;
+        if self.nav_scroll > 0.5 {
+            fade(ui.painter(), Rect::from_min_size(list.min, vec2(list.width(), 18.0)), bg, true);
+        }
+        if self.nav_scroll < max_scroll - 0.5 {
+            fade(ui.painter(), Rect::from_min_max(pos2(list.left(), list.bottom() - 18.0), list.max), bg, false);
+        }
+        // Settings, apart from the tools
+        if open {
+            ui.painter().rect_filled(Rect::from_min_size(pos2(rect.left() + 16.0, rect.bottom() - 52.0), vec2(rect.width() - 32.0, 1.0)), 0.0, p.divider);
         }
         let sr = Rect::from_min_size(pos2(rect.left() + 4.0, rect.bottom() - 44.0), vec2(rect.width() - 8.0, 36.0));
         if nav_item(ui, &p, Page::Settings, sr, self.page == Page::Settings, open, None) {
             clicked = Some(Page::Settings);
         }
+        // the pill hides while its row is scrolled out of view
+        let sel_y = sel_y.filter(|y| *y > list.top() + 8.0 && *y < list.bottom() - 8.0).or(if self.page == Page::Settings { None } else { Some(f32::NAN) });
         // the selection pill slides between items (Win11 style), stretching a little on the way
         let target = sel_y.unwrap_or(sr.center().y);
         let ctx = ui.ctx().clone();
-        let cy = ctx.animate_value_with_time(Id::new("nav-ind"), target, 0.16);
-        let stretch = ((cy - target).abs() / 40.0).min(1.0) * 10.0;
-        let ind = Rect::from_center_size(pos2(rect.left() + 5.5, cy), vec2(3.0, 16.0 + stretch));
-        ui.painter().rect_filled(ind, w::r(2), p.accent);
+        if target.is_finite() {
+            let cy = ctx.animate_value_with_time(Id::new("nav-ind"), target, 0.16);
+            let stretch = ((cy - target).abs() / 40.0).min(1.0) * 10.0;
+            let ind = Rect::from_center_size(pos2(rect.left() + 5.5, cy), vec2(3.0, 16.0 + stretch));
+            let clip = if self.page == Page::Settings { rect } else { list };
+            ui.painter().with_clip_rect(clip.union(Rect::from_center_size(sr.center(), vec2(rect.width(), 1.0)))).rect_filled(ind, w::r(2), p.accent);
+        }
         if let Some(pg) = clicked {
             self.set_page(pg);
         }
@@ -1214,6 +1332,7 @@ impl App {
                 Some(ui::timer::fmt_short(next))
             }
             Page::Alarms if ui::alarms::ringing(self) => Some("Ringing".into()),
+            Page::Fitness => ui::fitness::badge(self),
             Page::Stopwatch if self.s.watch.running() => Some(ui::stopwatch::fmt_short(self.s.watch.elapsed(now))),
             _ => None,
         }
@@ -1347,6 +1466,20 @@ impl App {
             }
         }
     }
+}
+
+/// A gradient from `bg` to transparent over `r` (top: solid at the top edge).
+fn fade(painter: &egui::Painter, r: Rect, bg: Color32, top: bool) {
+    let clear = Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), 0);
+    let (a, b) = if top { (bg, clear) } else { (clear, bg) };
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(r.left_top(), a);
+    mesh.colored_vertex(r.right_top(), a);
+    mesh.colored_vertex(r.right_bottom(), b);
+    mesh.colored_vertex(r.left_bottom(), b);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 fn nav_item(ui: &mut egui::Ui, p: &Palette, pg: Page, rect: Rect, selected: bool, open: bool, badge: Option<String>) -> bool {

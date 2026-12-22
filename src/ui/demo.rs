@@ -12,6 +12,8 @@ pub fn seed(app: &mut App) {
     super::auth::demo(app, 0);
     app.input.demo();
     super::calendar::demo(app);
+    super::fitness::seed_demo(app);
+    super::calories::seed_demo(app);
     super::speed::demo(app, 0);
     super::clipboard::demo(&mut app.clip);
     app.s.color.pal_scheme = 2;

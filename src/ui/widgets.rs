@@ -311,6 +311,62 @@ pub fn select_all(ctx: &egui::Context, id: Id, text: &str) {
     }
 }
 
+/// A number in a text box: shows `v` while not focused and keeps what's typed while focused (so "1." or ""
+/// don't get rewritten mid-typing). Empty reads as 0, which shows as the hint. Returns true when `v` changed.
+pub fn num_box(ui: &mut Ui, p: &Palette, rect: Rect, id: Id, v: &mut f32, decimals: usize, hint: &str) -> bool {
+    let key = id.with("num-text");
+    let focused = ui.memory(|m| m.has_focus(id));
+    let mut s = if focused { ui.data(|d| d.get_temp::<String>(key)).unwrap_or_else(|| fmt_num(*v, decimals)) } else { fmt_num(*v, decimals) };
+    let resp = text_box_at(ui, p, rect, id, &mut s, hint);
+    let mut changed = false;
+    if resp.changed() {
+        let t = s.trim().replace(',', ".");
+        if t.is_empty() {
+            changed = *v != 0.0;
+            *v = 0.0;
+        } else if let Ok(x) = t.parse::<f32>() {
+            if x.is_finite() && x >= 0.0 {
+                changed = *v != x;
+                *v = x;
+            }
+        }
+    }
+    if resp.gained_focus() {
+        select_all(ui.ctx(), id, &s);
+    }
+    if resp.has_focus() {
+        ui.data_mut(|d| d.insert_temp(key, s));
+    } else {
+        ui.data_mut(|d| d.remove::<String>(key));
+    }
+    changed
+}
+
+/// 12.50 -> "12.5", 3.0 -> "3", 0 -> "" (with `decimals` at most).
+/// Cuts `text` to fit `max_w` px in `font`, ending in an ellipsis.
+pub fn elide(painter: &egui::Painter, text: &str, font: egui::FontId, max_w: f32) -> String {
+    let width = |s: &str| painter.layout_no_wrap(s.to_string(), font.clone(), egui::Color32::WHITE).size().x;
+    if width(text) <= max_w {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let (mut lo, mut hi) = (0usize, chars.len());
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        let s: String = chars[..mid].iter().collect::<String>() + "\u{2026}";
+        if width(&s) <= max_w { lo = mid } else { hi = mid - 1 }
+    }
+    chars[..lo].iter().collect::<String>().trim_end_matches([' ', ',', '\u{00B7}']).to_string() + "\u{2026}"
+}
+
+pub fn fmt_num(v: f32, decimals: usize) -> String {
+    if v == 0.0 {
+        return String::new();
+    }
+    let s = format!("{:.*}", decimals, v);
+    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
+}
+
 /// `text_box_at` with its own font size and room kept free on the right (the alarm editor's time box).
 pub fn text_box_sized(ui: &mut Ui, p: &Palette, rect: Rect, id: Id, text: &mut String, hint: &str, size: f32, pad_right: f32) -> Response {
     let mut cu = ui.new_child(egui::UiBuilder::new().max_rect(rect.expand(2.0)));

@@ -94,6 +94,8 @@ pub fn tile_state(app: &App, pg: Page, now: i64) -> (String, Option<Color32>) {
         Page::Apps => (super::apps::tile_line(app), None),
         Page::Auth => (super::auth::tile_line(app), None),
         Page::Alarms => (super::alarms::tile_line(app), None),
+        Page::Fitness => (super::fitness::tile_line(app), None),
+        Page::Calories => (super::calories::tile_line(app), None),
         _ => (String::new(), None),
     }
 }

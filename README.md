@@ -50,6 +50,8 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 | **Color** | Screen color picker with magnifier, every format (HEX, RGB, HSL, OKLCH...), contrast checker, palettes, gradients, exports for CSS / GIMP / Aseprite |
 | **Timers / Stopwatch** | Several countdowns at once, each with its own sound (even minimized), a stopwatch with laps; both keep running across restarts. **Ctrl+M** shrinks the app to a small always-on-top card |
 | **Alarms** | Alarms once, on chosen weekdays, on a date, monthly or yearly, each with its own sound and snooze; calendar events (birthdays...) can ring too. 16 built-in sounds plus your own files |
+| **Fitness** | Workout log like Strong / Hevy: start from a routine, check off sets (weight, reps, last time's numbers beside them) with an automatic rest timer; 55 exercises plus your own, cardio with estimated calories, body weight with a trend, an activity map, streaks and personal bests (estimated 1RM). lb or kg |
+| **Calories** | Food diary like MyFitnessPal: breakfast, lunch, dinner and snacks, ~130 common foods, your own foods, recent ones, and an online search of Open Food Facts; daily goal worked out from your body and activity (or set by hand), protein / carbs / fat, water, a 7-day chart, and workouts from Fitness added back |
 | **Calculator / Graphing** | Typed or clicked math with history, a scientific keypad, hex/binary; plot several functions with roots, extremes and intersections |
 | **Compressor** | Zip and unzip, shrink a video to a target size (Discord's 10 MB etc.), convert and resize images |
 | **Converter** | Length, mass, temperature, data, time, speed, area, volume and more |
@@ -62,6 +64,10 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 | **Input test** | Keyboard tester (full size, TKL, 75% and 60% layouts) with rollover and chatter checks; mouse tester with buttons, double-click check, clicks per second and polling rate |
 | **Toolbox** | Screen ruler and protractor, passwords, file hashes, UUIDs, Base64, Unix time, text tools, QR codes, dice |
 
+The sidebar groups the tools under **Today**, **Health**, **Tools** and **PC**: click a group's name to fold
+it (the page you're on stays visible), scroll the list when the window is short, and close it to an icon rail
+with the menu button.
+
 Seven themes (System, Light, Dark, Graphite, Slate, Forest, High contrast) plus your own: **Settings >
 Appearance > New theme**. A theme is a small JSON file you can send to a friend; drop one on the window to
 add it.
@@ -71,6 +77,8 @@ add it.
 <img src="docs/screenshots/calendar.png" width="49%" alt="Calendar">
 <img src="docs/screenshots/alarms.png" width="49%" alt="Alarms">
 <img src="docs/screenshots/actions.png" width="49%" alt="Action buttons on the dashboard">
+<img src="docs/screenshots/fitness.png" width="49%" alt="Fitness">
+<img src="docs/screenshots/calories.png" width="49%" alt="Calories">
 <img src="docs/screenshots/speed.png" width="49%" alt="Speed test">
 <img src="docs/screenshots/input.png" width="49%" alt="Input test">
 <img src="docs/screenshots/disk.png" width="49%" alt="Disk analyzer">
@@ -226,6 +234,30 @@ and steps (reorder them with the arrows), **Try it** runs it, and **Ask before r
 Right-click a button to run or edit it; hovering shows its steps. A button shows a spinner while it runs,
 then a check mark, or a ! when a step failed.
 
+## Fitness
+
+- **Start workout** begins an empty one; the play button on a routine starts it with each exercise's sets
+  filled in from last time. Type the weight and reps, click the circle to check a set off, and the rest
+  timer starts (pick its length, or turn it off, with the **Rest** button; -15 / +15 / Skip on the pill at
+  the bottom; a chime plays when it's up). **Finish** keeps the checked sets.
+- **Log cardio**: run, walk, cycle, swim, row or other, with time and optional distance; calories are
+  estimated from the activity (MET) and your body weight, and you can overwrite them.
+- **Log weight** (or click the body weight card) keeps a weigh-in per day. lb or kg is switched in that dialog.
+- Click a history row for the details, **Save as routine** or **Delete**; right-click routines and history
+  for more.
+
+## Calories
+
+- The **+** on a meal (or **Add dinner**) opens the food search: My foods, Recent and ~130 common foods
+  match as you type. Press **Enter** or **Online** to search Open Food Facts (packaged foods, brands);
+  that's the only time anything leaves your PC. Pick a food, set servings or grams, **Add**.
+- **Quick add** logs calories (and macros if you know them) without a food, and can save it to My foods.
+- Click an entry to change the amount, right-click to log it again, save it to My foods or delete it.
+- **Goal**: *Work it out for me* uses your sex, age, height, weight, activity and aim (lose about 1 lb / 0.5 kg a week,
+  keep, gain slowly) with the Mifflin-St Jeor formula; *Set it myself* takes a number. Pick a macro split and
+  a water goal. With **Workouts** on, calories burned in Fitness are added to what's left.
+- The arrows by **Today** walk through earlier days; click a bar in **Last 7 days** to jump to that day.
+
 ## Extras
 
 | Extra | Needed for | Without it |
@@ -250,6 +282,7 @@ No accounts, no telemetry, no ads. KainzTools only goes online for what you ask 
 | Calendar sync | Google / Cal.com | your own keys, only if you connected them |
 | Apps page | Microsoft's winget source, then each app's own download site | which apps are installed is checked on this PC; downloads happen only when you install |
 | Apps icons | Google's favicon service (`t2.gstatic.com`, sent each app's homepage address), a few straight from GitHub / gimp.org / 7-zip.org | first visit to the Apps page, then once a month; nothing about you or your PC |
+| Calories food search | Open Food Facts (`search.openfoodfacts.org`) | the words you searched for, only when you press Enter or **Online** |
 | Check for updates | GitHub API | nothing personal, only when you click it |
 
 Everything else stays in the data folder, `%LOCALAPPDATA%\KainzTools`: settings and history in
@@ -295,7 +328,7 @@ cargo build --release
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
 - **Layout:** `src/main.rs` args + single instance · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
-  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker · `sys/` Windows and
+  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
   Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `sounds.rs` the built-in sound synths + Media Foundation decoding + playback, `alarm.rs` the thread that rings timers and alarms on time, `otp.rs` Authenticator codes + imports + QR + storage, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
@@ -331,6 +364,12 @@ loudness (-11 to -16.5 LUFS) and spectrograms; mp3 and m4a decoding ran live (~0
 checked in screenshots, dark and light. Not tested by hand yet: hearing the sounds, an alarm firing with the
 window in the tray, the tray's Stop item, importing a file through the picker, and the media key, lock and
 run-command steps (they'd act on the real desktop, so tests skip them).
+
+Fitness and Calories: the volume / streak / 1RM math, goal formula, the built-in food table (macros add up
+to the calories) and the Open Food Facts reply parsing have tests; the search endpoint was checked live with
+a generic query. Pages and dialogs were checked in screenshots, dark and light. Not tested by hand yet:
+hearing the rest chime, and a search from the app itself (Open Food Facts allows ~10 searches a minute, so
+it only searches on Enter).
 
 ## Ideas
 
