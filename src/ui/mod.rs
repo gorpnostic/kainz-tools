@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod auth;
 pub mod calc;
 pub mod chart;
 pub mod clipboard;

@@ -53,6 +53,7 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 | **Compressor** | Zip and unzip, shrink a video to a target size (Discord's 10 MB etc.), convert and resize images |
 | **Converter** | Length, mass, temperature, data, time, speed, area, volume and more |
 | **Disk analyzer** | What fills a drive or folder: list, grid, pie, treemap and file types, scanned on every core |
+| **Authenticator** | Two-factor codes (TOTP, HOTP, Steam Guard) like Proton Authenticator: add accounts by scanning a QR code on screen, a QR picture, the clipboard or a typed setup key; import from Proton Authenticator, Aegis, 2FAS, Bitwarden and Google Authenticator. Click to copy (kept out of clipboard history), next code shown, hide-codes mode. Encrypted for your Windows account |
 | **Apps** | Install, update and uninstall 137 apps with winget: browsers, Steam / Epic / EA / Battle.net, Discord, Slack, OBS, Python, Node, VS Code, Claude Code, Codex and more. Pick several and they install one after another with live progress; packs (Gaming, Developer, Creator, Everyday, Game runtimes) select a set in one click |
 | **Hardware** | Live CPU, GPU (NVIDIA details through NVML), memory sticks, disks and system info |
 | **Network** | Live traffic, ping to your router and the internet, every adapter, and which apps have connections open |
@@ -71,6 +72,7 @@ add it.
 <img src="docs/screenshots/input.png" width="49%" alt="Input test">
 <img src="docs/screenshots/disk.png" width="49%" alt="Disk analyzer">
 <img src="docs/screenshots/apps.png" width="49%" alt="Apps">
+<img src="docs/screenshots/authenticator.png" width="49%" alt="Authenticator">
 <img src="docs/screenshots/color.png" width="49%" alt="Color picker">
 <img src="docs/screenshots/toolbox.png" width="49%" alt="Toolbox">
 </p>
@@ -152,6 +154,28 @@ Right-click a card for one-off actions. Every id in the list is checked against 
 (`catalog_ids_live`). App icons are fetched once from each app's site (through Google's favicon service),
 kept in the data folder under `appicons\` and refreshed monthly; apps without a usable icon get a letter tile.
 
+## Authenticator
+
+Codes for two-factor sign-in, the same kind Google Authenticator, Proton Authenticator or Authy make, so it
+works anywhere a site says "use an authenticator app". **Add** offers four ways in: **Scan a QR code on
+screen** (open the site's 2FA setup page, click it; every monitor is checked), **Open a QR code picture**,
+**Paste** (an `otpauth://` link or a copied QR picture; Ctrl+V on the page works too) and **Enter a setup
+key**. Dropping a QR picture or an export file on the page imports it.
+
+- **Moving in:** unencrypted exports from Proton Authenticator, Aegis (plain JSON), 2FAS, Bitwarden (JSON),
+  any text file of `otpauth://` links, and Google Authenticator's "Transfer accounts" QR. Password-protected
+  backups are detected and you're told to export them without a password.
+- **Moving out:** right-click a card for **Show QR code** (scan it with your phone), or **...** > **Export**
+  for a text file of `otpauth://` links. That file isn't encrypted; the dialog says so.
+- **Using it:** click a card to copy its code. Copies carry Windows' "don't keep this" flags, so Win+V history,
+  the cloud clipboard and KainzTools' own Clipboard page skip them. The ring counts down; the code turns red in
+  its last 5 seconds and the next one is shown alongside. The eye button hides codes until you point at a card.
+- **Storage:** `authenticator.dat` in the data folder, encrypted with DPAPI for your Windows account (the same
+  way browsers protect saved passwords), with the previous version in `authenticator.dat.bak`. Nothing is
+  sent anywhere. Copied to another PC or account it can't be opened, and KainzTools sets it aside rather
+  than overwriting it. Codes depend on the PC clock being right (Windows syncs it by default).
+- Service icons reuse the Apps page's icons (Discord, Steam, GitHub, Epic, Proton...); others get a letter.
+
 ## Extras
 
 | Extra | Needed for | Without it |
@@ -207,7 +231,8 @@ cargo build --release
   `ping_live`, `index_live` (walks C:), `calsync_live` (fake keys, checks the error messages),
   `extras_detect` (detection only, installs nothing), `apps_live` (what's installed + a fake-id install,
   changes nothing), `catalog_ids_live` (every Apps id exists in winget, ~50 s), `icons_live` (fetches every app icon into
-  `KT_DATA`, ~15 s), `make_ico` (regenerates `assets/app.ico`).
+  `KT_DATA`, ~15 s), `store_live` (Authenticator file round trip, `KT_DATA=<empty dir>`), `screen_live`
+  (counts QR codes on your screens right now), `make_ico` (regenerates `assets/app.ico`).
 - **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
   frames]`. `--demo` fills pages with made-up data, `--setup N` opens the setup wizard at step N (0-5),
@@ -221,7 +246,7 @@ cargo build --release
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
   the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
-  Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
+  Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `otp.rs` Authenticator codes + imports + QR + storage, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
 
 ## Status
@@ -238,6 +263,12 @@ id that doesn't exist; no real install or uninstall has been run yet. Frame cost
 Not tested yet: a full Google sign-in and Cal.com sync with real keys (requests, parsing and errors are
 covered; the happy path needs real credentials), the winget installs themselves (only detection ran),
 start with Windows across a real reboot.
+
+Authenticator: codes match the RFC 4226 / 6238 test vectors (SHA-1, SHA-256, SHA-512, HOTP); link, Google
+export, Aegis / 2FAS / Proton / Bitwarden parsing and QR decoding have tests; the encrypted file round trip
+ran live. A screen scan of two monitors takes ~0.5 s. Not yet tried against a real site's QR on screen or a
+real export from each app (the formats were built from their documented shapes). Frame cost ~2.6 ms,
+repainting 10 times a second for the rings.
 
 Tray: tested by messages to a test instance started with `--minimized` (icon registered, window stays
 hidden, WM_CLOSE hides instead of quitting and saves state, the menu's Quit exits). The menu itself and the

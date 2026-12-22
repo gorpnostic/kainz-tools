@@ -23,11 +23,11 @@ struct Preset {
 }
 
 const PRESETS: [Preset; 6] = [
-    Preset { name: "Everyday", what: "Weather, calendar, timers, quick math", icon: Page::Weather, pages: &[Page::Weather, Page::Clock, Page::Calendar, Page::Timer, Page::Calc, Page::Clipboard] },
+    Preset { name: "Everyday", what: "Weather, calendar, timers, quick math", icon: Page::Weather, pages: &[Page::Weather, Page::Clock, Page::Calendar, Page::Timer, Page::Calc, Page::Clipboard, Page::Auth] },
     Preset { name: "School and study", what: "Calendar, graphing, timers, unit conversion", icon: Page::Graph, pages: &[Page::Calendar, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Convert, Page::Clock] },
-    Preset { name: "Gaming", what: "Input test, speed test, hardware and network", icon: Page::Input, pages: &[Page::Input, Page::Speed, Page::Hardware, Page::Network, Page::Stopwatch, Page::Timer, Page::Apps] },
+    Preset { name: "Gaming", what: "Input test, speed test, hardware and network", icon: Page::Input, pages: &[Page::Input, Page::Speed, Page::Hardware, Page::Network, Page::Stopwatch, Page::Timer, Page::Apps, Page::Auth] },
     Preset { name: "Creative work", what: "Colors, image and video conversion, compression", icon: Page::Color, pages: &[Page::Color, Page::Convert, Page::Compress, Page::Clipboard, Page::Find] },
-    Preset { name: "Coding and IT", what: "File search, dev toolbox, network, disk", icon: Page::Toolbox, pages: &[Page::Find, Page::Toolbox, Page::Network, Page::Hardware, Page::Disk, Page::Clipboard, Page::Convert, Page::Apps] },
+    Preset { name: "Coding and IT", what: "File search, dev toolbox, network, disk", icon: Page::Toolbox, pages: &[Page::Find, Page::Toolbox, Page::Network, Page::Hardware, Page::Disk, Page::Clipboard, Page::Convert, Page::Apps, Page::Auth] },
     Preset { name: "PC care", what: "Disk space, hardware health, speed test", icon: Page::Disk, pages: &[Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Find, Page::Apps] },
 ];
 

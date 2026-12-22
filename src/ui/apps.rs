@@ -363,7 +363,7 @@ fn card(ui: &mut Ui, p: &Palette, r: Rect, d: &ap::Def, inst: Option<&ap::Instal
 
 /// The app's real icon in the 44 px slot. Dark see-through logos (Ubisoft, Unity, GitHub) sit on a light plate
 /// in dark themes, white ones on a dark plate in light themes, so every icon keeps its outline.
-fn app_icon(ui: &Ui, p: &Palette, t: Rect, id: &'static str, ic: &ap::Icon, tex: &mut std::collections::HashMap<&'static str, (egui::TextureHandle, usize)>) {
+pub(crate) fn app_icon(ui: &Ui, p: &Palette, t: Rect, id: &'static str, ic: &ap::Icon, tex: &mut std::collections::HashMap<&'static str, (egui::TextureHandle, usize)>) {
     let see_through = ic.cover < 0.85;
     let plate = if p.dark && see_through && ic.edge < 60.0 {
         Some(Color32::from_gray(0xE6))

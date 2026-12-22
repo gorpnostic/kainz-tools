@@ -2,6 +2,7 @@
 
 pub mod alarm;
 pub mod hotkeys;
+pub mod otp;
 pub mod tray;
 pub mod jobs;
 pub mod picker;
@@ -120,7 +121,28 @@ pub fn copy_files(paths: &[String]) -> bool {
     set_clipboard(CF_HDROP.0 as u32, &d)
 }
 
+/// Copy text that shouldn't be remembered (2FA codes, setup links): Windows' clipboard history (Win+V), the cloud
+/// clipboard and clipboard managers, our own Clipboard page included, skip it.
+pub fn copy_private(text: &str) -> bool {
+    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+    use windows::Win32::System::Ole::CF_UNICODETEXT;
+    let w = wide(text);
+    let bytes: Vec<u8> = w.iter().flat_map(|c| c.to_le_bytes()).collect();
+    let fmt = |name: windows::core::PCWSTR| unsafe { RegisterClipboardFormatW(name) };
+    let no = 0u32.to_le_bytes().to_vec();
+    set_clipboard_many(&[
+        (CF_UNICODETEXT.0 as u32, bytes),
+        (fmt(windows::core::w!("ExcludeClipboardContentFromMonitorProcessing")), vec![0]),
+        (fmt(windows::core::w!("CanIncludeInClipboardHistory")), no.clone()),
+        (fmt(windows::core::w!("CanUploadToCloudClipboard")), no),
+    ])
+}
+
 fn set_clipboard(format: u32, bytes: &[u8]) -> bool {
+    set_clipboard_many(&[(format, bytes.to_vec())])
+}
+
+fn set_clipboard_many(items: &[(u32, Vec<u8>)]) -> bool {
     use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
     unsafe {
@@ -136,17 +158,23 @@ fn set_clipboard(format: u32, bytes: &[u8]) -> bool {
             return false;
         }
         let _ = EmptyClipboard();
-        let ok = (|| {
-            let h = GlobalAlloc(GMEM_MOVEABLE, bytes.len()).ok()?;
-            let p = GlobalLock(h) as *mut u8;
-            if p.is_null() {
-                return None;
+        let mut ok = true;
+        for (format, bytes) in items {
+            if *format == 0 {
+                continue;
             }
-            std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
-            let _ = GlobalUnlock(h);
-            SetClipboardData(format, Some(HANDLE(h.0))).ok()
-        })()
-        .is_some();
+            ok &= (|| {
+                let h = GlobalAlloc(GMEM_MOVEABLE, bytes.len().max(1)).ok()?;
+                let p = GlobalLock(h) as *mut u8;
+                if p.is_null() {
+                    return None;
+                }
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), p, bytes.len());
+                let _ = GlobalUnlock(h);
+                SetClipboardData(*format, Some(HANDLE(h.0))).ok()
+            })()
+            .is_some();
+        }
         let _ = CloseClipboard();
         ok
     }

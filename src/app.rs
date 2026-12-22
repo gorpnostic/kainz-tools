@@ -28,6 +28,7 @@ pub enum Page {
     Speed,
     Disk,
     Apps,
+    Auth,
     Settings,
 }
 
@@ -36,8 +37,8 @@ impl Page {
     pub fn hideable(self) -> bool {
         !matches!(self, Page::Home | Page::Settings)
     }
-    pub const NAV: [Page; 20] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Find, Page::Clipboard, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
-    pub const TOOLS: [Page; 17] = [Page::Calendar, Page::Find, Page::Clipboard, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
+    pub const NAV: [Page; 21] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Find, Page::Clipboard, Page::Auth, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
+    pub const TOOLS: [Page; 18] = [Page::Calendar, Page::Find, Page::Clipboard, Page::Auth, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
     pub fn title(self) -> &'static str {
         match self {
             Page::Home => "Home",
@@ -60,6 +61,7 @@ impl Page {
             Page::Speed => "Speed test",
             Page::Disk => "Disk analyzer",
             Page::Apps => "Apps",
+            Page::Auth => "Authenticator",
             Page::Settings => "Settings",
         }
     }
@@ -85,6 +87,7 @@ impl Page {
             Page::Speed => "How fast your internet really is, ping under load too",
             Page::Disk => "What fills your drives: list, grid, pie, treemap",
             Page::Apps => "Install, update and remove apps: Steam, Discord, Python and more",
+            Page::Auth => "Two-factor sign-in codes, encrypted on this PC",
             Page::Settings => "Theme, hotkeys, sound",
         }
     }
@@ -109,6 +112,7 @@ impl Page {
             Page::Speed => "speed test speedtest internet bandwidth download upload mbps ping latency jitter bufferbloat isp provider fast",
             Page::Disk => "disk analyzer space storage usage folder size treemap pie wiztree windirstat drive full",
             Page::Apps => "apps install uninstall update upgrade winget package manager software programs store steam discord epic ea python node obs chrome claude codex ninite",
+            Page::Auth => "authenticator 2fa two factor two-step mfa totp hotp otp codes one-time password google authenticator proton aegis 2fas authy steam guard qr verification",
             Page::Settings => "options preferences theme hotkey",
             Page::Home => "dashboard start widgets customize board",
         }
@@ -135,6 +139,7 @@ impl Page {
             Page::Speed => ui::speed::G_SPEED,
             Page::Disk => "\u{EDA2}",
             Page::Apps => "\u{E71D}",
+            Page::Auth => ui::auth::GLYPH,
             Page::Settings => glyph::SETTINGS,
         }
     }
@@ -160,6 +165,7 @@ impl Page {
             Page::Speed => Color32::from_rgb(0x38, 0xC8, 0xD8),
             Page::Disk => Color32::from_rgb(0xEE, 0x8A, 0x4C),
             Page::Apps => Color32::from_rgb(0x6C, 0x8C, 0xF5),
+            Page::Auth => Color32::from_rgb(0x8B, 0x6C, 0xF0),
             _ => Color32::from_rgb(0x60, 0xCD, 0xFF),
         }
     }
@@ -189,6 +195,7 @@ impl Page {
             Page::Speed => "speed",
             Page::Disk => "disk",
             Page::Apps => "apps",
+            Page::Auth => "authenticator",
             Page::Settings => "settings",
         }
     }
@@ -282,6 +289,7 @@ pub struct Saved {
     pub find: ui::find::Saved,
     pub input: ui::input::Saved,
     pub calendar: ui::calendar::Saved,
+    pub auth: ui::auth::Saved,
     pub clipboard: ui::clipboard::Saved,
     pub disk: ui::disk::Saved,
     pub speed: ui::speed::Saved,
@@ -330,6 +338,7 @@ impl Default for Saved {
             find: Default::default(),
             input: Default::default(),
             calendar: Default::default(),
+            auth: Default::default(),
             clipboard: Default::default(),
             disk: Default::default(),
             speed: Default::default(),
@@ -422,6 +431,7 @@ pub struct App {
     pub disk: ui::disk::State,
     pub speed: ui::speed::State,
     pub apps: ui::apps::State,
+    pub auth: ui::auth::State,
     pub dash: ui::dash::State,
     /// custom themes in the themes folder
     pub themes: Vec<ui::themes::Entry>,
@@ -480,6 +490,7 @@ impl App {
             disk: Default::default(),
             speed: Default::default(),
             apps: Default::default(),
+            auth: Default::default(),
             dash: Default::default(),
             themes: ui::themes::load_all(),
             theme_edit: None,
@@ -508,6 +519,7 @@ impl App {
                 Page::Home => ui::dash::demo(&mut app, t),
                 Page::Speed => ui::speed::demo(&mut app, t),
                 Page::Apps => ui::apps::demo(&mut app, t),
+                Page::Auth => ui::auth::demo(&mut app, t),
                 Page::Calc => {
                     app.s.calc.sci = t == 1;
                     if t == 1 {
@@ -667,6 +679,10 @@ impl App {
         crate::sys::copy(text);
         let shown: String = if text.chars().count() > 48 { format!("{}...", text.chars().take(46).collect::<String>()) } else { text.to_string() };
         self.toast(format!("Copied {shown}"));
+    }
+
+    fn auth_empty(&self) -> bool {
+        crate::sys::otp::entries().is_empty()
     }
 
     pub fn on_hotkey(&mut self, id: i32) {
@@ -878,6 +894,7 @@ impl App {
             Page::Speed => ui::speed::show(self, &mut cui, content),
             Page::Disk => ui::disk::show(self, &mut cui, content),
             Page::Apps => ui::apps::show(self, &mut cui, content),
+            Page::Auth => ui::auth::show(self, &mut cui, content),
             Page::Settings => ui::settings::show(self, &mut cui, content),
         }
         // title bar last so its search results flyout sits above the page
@@ -918,6 +935,7 @@ impl App {
             Page::Stopwatch if watch_running => 33,
             Page::Speed if self.speed.busy() || self.speed.moving() => 16, // the gauge needle
             Page::Apps if crate::sys::apps::working() => 33, // the install progress bars
+            Page::Auth if !self.auth_empty() => 100, // the countdown rings
             Page::Timer if timers_running => 50,
             Page::Home if watch_running => 100,
             _ if busy => 100,

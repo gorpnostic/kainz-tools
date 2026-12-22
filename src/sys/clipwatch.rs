@@ -131,6 +131,35 @@ unsafe fn read(hwnd: HWND) -> Option<Clip> {
                 }
             }
         }
+        contents()
+    })();
+    let _ = CloseClipboard();
+    out
+}
+
+/// What's on the clipboard right now, for paste buttons (no history rules: you asked for it).
+pub fn read_now() -> Option<Clip> {
+    unsafe {
+        let mut open = false;
+        for _ in 0..10 {
+            if OpenClipboard(None).is_ok() {
+                open = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+        if !open {
+            return None;
+        }
+        let out = contents();
+        let _ = CloseClipboard();
+        out
+    }
+}
+
+/// Files, else text, else a picture (the clipboard must be open).
+unsafe fn contents() -> Option<Clip> {
+    {
         if available(CF_HDROP.0 as u32) {
             let h = GetClipboardData(CF_HDROP.0 as u32).ok()?;
             let drop = HDROP(h.0);
@@ -156,9 +185,7 @@ unsafe fn read(hwnd: HWND) -> Option<Clip> {
             return Some(Clip::Image { w, h, rgba });
         }
         None
-    })();
-    let _ = CloseClipboard();
-    out
+    }
 }
 
 /// CF_DIB (BITMAPINFOHEADER + optional masks + pixels) to top-down RGBA. 24 and 32 bit only, which is what
