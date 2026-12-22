@@ -61,6 +61,23 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         }
         ui.add_space(10.0);
         ui.add_space(4.0);
+        let r = card(ui, &p, wd, "\u{E8D3}", "Size", "Text and controls. Ctrl+plus and Ctrl+minus work anywhere, Ctrl+0 resets", w::r(4));
+        let auto = (crate::sys::auto_zoom() * 100.0).round() as u32;
+        let cur = app.s.ui_scale;
+        let mut items = vec![MenuItem::check("uiscale:0", format!("Auto ({auto}%)"), cur == 0), MenuItem::Sep];
+        for v in [75u32, 90, 100, 110, 125, 150, 175, 200, 250] {
+            items.push(MenuItem::check(w::sid(format!("uiscale:{v}")), format!("{v}%"), cur == v));
+        }
+        let label = if cur == 0 { format!("Auto ({auto}%)") } else { format!("{cur}%") };
+        cards::combo(app, ui, r, "uiscale", &label, items);
+        if let Some(pick) = app.take_pick("uiscale:") {
+            let v: u32 = pick["uiscale:".len()..].parse().unwrap_or(0);
+            app.s.ui_scale = v;
+            let z = if v == 0 { crate::sys::auto_zoom() } else { v as f32 / 100.0 };
+            ctx.set_zoom_factor(z);
+            app.zoom_seen = Some(z);
+        }
+        ui.add_space(4.0);
         let r = card(ui, &p, wd, "\u{E718}", "Always on top", "Keep KainzTools above other windows. Ctrl+M shrinks it to a mini card", w::r(4));
         cards::toggle_right(ui, &p, r, "aot", &mut app.s.always_on_top);
 

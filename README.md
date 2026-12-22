@@ -61,6 +61,7 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 | **Hardware** | Live CPU, GPU (NVIDIA details through NVML), memory sticks, disks and system info |
 | **Network** | Live traffic, ping to your router and the internet, every adapter, and which apps have connections open |
 | **Speed test** | Download, upload, ping, jitter and loaded latency (bufferbloat grade) against Cloudflare, with history |
+| **Overlays** | Any dashboard widget as a tiny always-on-top card on your desktop: clock, system rings, CPU / GPU graphs, network, timers, weather and more. Drag them anywhere, small / medium / large, opacity, click-through; they don't steal focus, stay off the taskbar, hide during games and keep updating with the app in the tray |
 | **Input test** | Keyboard tester (full size, TKL, 75% and 60% layouts) with rollover and chatter checks; mouse tester with buttons, double-click check, clicks per second and polling rate |
 | **Toolbox** | Screen ruler and protractor, passwords, file hashes, UUIDs, Base64, Unix time, text tools, QR codes, dice |
 
@@ -258,6 +259,24 @@ then a check mark, or a ! when a step failed.
   a water goal. With **Workouts** on, calories burned in Fitness are added to what's left.
 - The arrows by **Today** walk through earlier days; click a bar in **Last 7 days** to jump to that day.
 
+## Overlays
+
+- **Add overlay** (or a quick pick on the empty page) opens the widget library; the new overlay appears in the
+  top-right corner of your screen, under the ones already there.
+- Drag an overlay to move it. Right-click it to open its settings here: size, position (click the little screen
+  or snap to a corner), opacity, click-through, the widget's own options and accent.
+- With nothing selected, the panel has the switches for all of them: **Show overlays**, and **Hide during
+  games** (any full-screen app or presentation; checked once a second).
+- Notes, Quick math and Find files take focus when clicked so you can type; the rest never take it from the
+  app you're in.
+
+## Size (and Linux / Wine)
+
+**Settings > Size** scales text and controls (75-250%). **Ctrl+plus**, **Ctrl+minus** and **Ctrl+0** work
+anywhere and are remembered. On Windows, *Auto* is 100% (Windows scales for your display already). Under
+Wine / Proton, which always reports 96 DPI, *Auto* guesses from the screen height: 200% at 1900 px and up,
+150% at 1550 px and up. Setting Wine's own DPI (`winecfg` > Graphics > Screen resolution) works too.
+
 ## Extras
 
 | Extra | Needed for | Without it |
@@ -321,14 +340,14 @@ cargo build --release
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
   frames]`. `--demo` fills pages with made-up data (24-hour clock; `KT_H12=1` for 12-hour), `--setup N` opens the setup wizard at step N (0-5),
   `--input "c x,y; w 10; t text; k ctrl+K"` drives the hidden window with synthetic clicks, keys and
-  typing. Screenshot and `--demo` runs never run winget: Apps jobs only queue. `--page home --tab 8` (or `9`) lays out every widget at its smallest (or default) size, for checking cramped layouts. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
+  typing. Screenshot and `--demo` runs never run winget: Apps jobs only queue. `--page home --tab 8` (or `9`) lays out every widget at its smallest (or default) size, for checking cramped layouts; `--page overlays --tab 0/1/2` is the Overlays page (none selected / one selected / empty). `--overlay-test --demo --page overlays --tab 0` (no `--shot`) opens real overlay windows parked off-screen at x = -9000, next to a running copy, to capture with `PrintWindow`. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
 - **Release build:** `pwsh tools\release.ps1` builds an exe with no local paths in it (a plain release build
   keeps your user folder in panic messages), checks that, and prints the SHA-256.
 - **Performance:** `KTM_LOG=<file>` logs startup timing, `KTM_FRAMES=1` adds per-frame milliseconds. Pages
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
 - **Layout:** `src/main.rs` args + single instance · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
-  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search · `sys/` Windows and
+  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`) · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
   Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `sounds.rs` the built-in sound synths + Media Foundation decoding + playback, `alarm.rs` the thread that rings timers and alarms on time, `otp.rs` Authenticator codes + imports + QR + storage, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
@@ -370,6 +389,14 @@ to the calories) and the Open Food Facts reply parsing have tests; the search en
 a generic query. Pages and dialogs were checked in screenshots, dark and light. Not tested by hand yet:
 hearing the rest chime, and a search from the app itself (Open Food Facts allows ~10 searches a minute, so
 it only searches on Enter).
+
+Overlays: the windows ran live in a test copy, parked off-screen: all of them open, paint and keep updating
+(clock, graphs, timers), with the right window styles (tool window, topmost, no-activate, layered only below
+100% opacity). Mouse events reach each overlay's input. Not tested by hand yet: a real click and drag on an
+overlay (synthetic clicks don't work on a window the real cursor isn't over), the DWM rounded corners on
+screen, and hide-during-games with a real game.
+
+Size: 150% checked in a screenshot. The Wine detection and the Auto guess have not run under Wine here.
 
 ## Ideas
 

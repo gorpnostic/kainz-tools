@@ -17,6 +17,7 @@ pub enum Page {
     Stopwatch,
     Fitness,
     Calories,
+    Overlays,
     Calc,
     Graph,
     Compress,
@@ -41,14 +42,14 @@ impl Page {
         !matches!(self, Page::Home | Page::Settings)
     }
     /// Home, then every group in order (the nav pane, Ctrl+1..9, search)
-    pub const NAV: [Page; 24] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input];
-    pub const TOOLS: [Page; 21] = [Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input];
+    pub const NAV: [Page; 25] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays];
+    pub const TOOLS: [Page; 22] = [Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays];
     /// The nav pane's groups (captions), in NAV order after Home.
     pub const GROUPS: [(&'static str, &'static [Page]); 4] = [
         ("Today", &[Page::Weather, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch]),
         ("Health", &[Page::Fitness, Page::Calories]),
         ("Tools", &[Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox]),
-        ("PC", &[Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input]),
+        ("PC", &[Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays]),
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -60,6 +61,7 @@ impl Page {
             Page::Alarms => "Alarms",
             Page::Fitness => "Fitness",
             Page::Calories => "Calories",
+            Page::Overlays => "Overlays",
             Page::Stopwatch => "Stopwatch",
             Page::Calc => "Calculator",
             Page::Graph => "Graphing",
@@ -89,6 +91,7 @@ impl Page {
             Page::Alarms => "Wake-ups, weekly and yearly alarms, any sound",
             Page::Fitness => "Workouts, sets, cardio, streaks, body weight",
             Page::Calories => "What you eat by meal, macros, a daily goal",
+            Page::Overlays => "Tiny always-on-top widgets for your desktop",
             Page::Stopwatch => "Laps with best and worst split",
             Page::Calc => "Type or click, history, hex and binary",
             Page::Graph => "Plot functions, trace, find roots",
@@ -116,6 +119,7 @@ impl Page {
             Page::Timer => "countdown alarm pomodoro",
             Page::Alarms => "alarm clock wake up morning reminder daily weekly monthly yearly birthday snooze ring ringtone sound",
             Page::Fitness => "gym workout exercise lift lifting weights sets reps routine run running cardio rest timer streak body weight pr health training",
+            Page::Overlays => "overlay overlays desktop widget float floating always on top tiny mini hud corner pin gadget sidebar",
             Page::Calories => "calorie counter food diet meal nutrition macros protein carbs fat water kcal health log tracker",
             Page::Stopwatch => "lap split time",
             Page::Calc => "math calc maths",
@@ -147,6 +151,7 @@ impl Page {
             Page::Alarms => ui::alarms::GLYPH,
             Page::Fitness => ui::fitness::GLYPH,
             Page::Calories => ui::calories::GLYPH,
+            Page::Overlays => ui::overlays::GLYPH,
             Page::Stopwatch => glyph::STOPWATCH,
             Page::Calc => glyph::CALC,
             Page::Graph => glyph::CHART,
@@ -176,6 +181,7 @@ impl Page {
             Page::Alarms => Color32::from_rgb(0xF0, 0x6E, 0x5A),
             Page::Fitness => ui::fitness::hue(),
             Page::Calories => ui::calories::hue(),
+            Page::Overlays => ui::overlays::hue(),
             Page::Stopwatch => Color32::from_rgb(0x4C, 0xC2, 0xA0),
             Page::Calc => Color32::from_rgb(0x5B, 0x9B, 0xF5),
             Page::Graph => Color32::from_rgb(0x9C, 0x7B, 0xF2),
@@ -209,6 +215,7 @@ impl Page {
             Page::Alarms => "alarms",
             Page::Fitness => "fitness",
             Page::Calories => "calories",
+            Page::Overlays => "overlays",
             Page::Stopwatch => "stopwatch",
             Page::Calc => "calc",
             Page::Graph => "graph",
@@ -300,6 +307,8 @@ pub struct Saved {
     pub window: Option<[f32; 4]>,
     pub maximized: bool,
     pub always_on_top: bool,
+    /// UI size in percent (Settings > Size, Ctrl+plus / Ctrl+minus); 0 is Auto
+    pub ui_scale: u32,
     pub hotkeys: bool,
     pub copy_on_pick: bool,
     pub volume: f32,
@@ -322,6 +331,7 @@ pub struct Saved {
     pub alarms: ui::alarms::Saved,
     pub fitness: ui::fitness::Saved,
     pub calories: ui::calories::Saved,
+    pub overlays: ui::overlays::Saved,
     /// nav groups folded shut (their captions)
     pub nav_folded: Vec<String>,
     pub clipboard: ui::clipboard::Saved,
@@ -354,6 +364,7 @@ impl Default for Saved {
             window: None,
             maximized: false,
             always_on_top: false,
+            ui_scale: 0,
             hotkeys: true,
             copy_on_pick: true,
             volume: 0.8,
@@ -376,6 +387,7 @@ impl Default for Saved {
             alarms: Default::default(),
             fitness: Default::default(),
             calories: Default::default(),
+            overlays: Default::default(),
             nav_folded: Vec::new(),
             clipboard: Default::default(),
             disk: Default::default(),
@@ -422,6 +434,8 @@ pub struct Cli {
     pub ruler: Option<(i32, i32, usize)>,
     /// --setup N: open the setup wizard at step N (screenshots)
     pub setup: Option<usize>,
+    /// --overlay-test: overlays open for real, off-screen (dev)
+    pub ovl_test: bool,
 }
 
 pub struct App {
@@ -453,6 +467,8 @@ pub struct App {
     pub mini: bool,
     mini_h: f32,
     applied_aot: bool,
+    /// the zoom we last saw: a change we didn't make is Ctrl+plus / minus, and gets saved
+    pub zoom_seen: Option<f32>,
     pub color: ui::color::State,
     pub timer: ui::timer::State,
     pub calc: ui::calc::State,
@@ -473,6 +489,7 @@ pub struct App {
     pub alarms: ui::alarms::State,
     pub fitness: ui::fitness::State,
     pub calories: ui::calories::State,
+    pub overlays: ui::overlays::State,
     /// how far the nav list is scrolled (when it's taller than the window)
     pub nav_scroll: f32,
     pub sound_popup: Option<ui::sounds::Popup>,
@@ -518,6 +535,7 @@ impl App {
             mini: false,
             mini_h: 0.0,
             applied_aot: false,
+            zoom_seen: None,
             color: Default::default(),
             timer: Default::default(),
             calc: Default::default(),
@@ -537,6 +555,7 @@ impl App {
             alarms: Default::default(),
             fitness: Default::default(),
             calories: Default::default(),
+            overlays: Default::default(),
             nav_scroll: 0.0,
             sound_popup: None,
             auth: Default::default(),
@@ -572,6 +591,7 @@ impl App {
                 Page::Alarms => ui::alarms::demo(&mut app, t),
                 Page::Fitness => ui::fitness::demo(&mut app, t),
                 Page::Calories => ui::calories::demo(&mut app, t),
+                Page::Overlays => ui::overlays::demo(&mut app, t),
                 Page::Calc => {
                     app.s.calc.sci = t == 1;
                     if t == 1 {
@@ -837,9 +857,21 @@ impl App {
         ui::weather::pump(self);
         ui::clock::pump(self);
         ui::clipboard::pump(self);
+        ui::overlays::run(self, &ctx);
         crate::sys::input::set_capture(self.page == Page::Input && !self.mini);
         if self.frames == 1 && self.cli.mini {
             self.set_mini(&ctx, true);
+        }
+        // Ctrl+plus / minus / 0 (egui's own zoom keys): remember the size
+        let z = ctx.zoom_factor();
+        match self.zoom_seen {
+            Some(old) if (old - z).abs() > 0.001 && self.cli.shot.is_none() => {
+                self.zoom_seen = Some(z);
+                self.s.ui_scale = (z * 100.0).round() as u32;
+                self.toast(format!("Size {}%", self.s.ui_scale));
+            }
+            None => self.zoom_seen = Some(z),
+            _ => {}
         }
         // the Settings toggle applies live
         if self.s.always_on_top != self.applied_aot && !self.mini {
@@ -940,6 +972,7 @@ impl App {
             Page::Alarms => ui::alarms::show(self, &mut cui, content),
             Page::Fitness => ui::fitness::show(self, &mut cui, content),
             Page::Calories => ui::calories::show(self, &mut cui, content),
+            Page::Overlays => ui::overlays::show(self, &mut cui, content),
             Page::Stopwatch => ui::stopwatch::show(self, &mut cui, content),
             Page::Calc => ui::calc::show(self, &mut cui, content),
             Page::Graph => ui::graph::show(self, &mut cui, content),

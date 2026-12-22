@@ -53,9 +53,12 @@ fn main() {
         }
     }
     let automated = cli.shot.is_some();
+    // --overlay-test: real overlay windows parked off-screen, next to a running copy (dev only)
+    cli.ovl_test = has("--overlay-test");
+    let quiet = automated || cli.ovl_test;
 
     // single instance: a second launch shows the first one
-    if !automated {
+    if !quiet {
         let name: Vec<u16> = "Local\\KainzTools.Instance\0".encode_utf16().collect();
         let m = unsafe { CreateMutexW(None, false, PCWSTR(name.as_ptr())) };
         if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
@@ -80,7 +83,7 @@ fn main() {
         .with_resizable(true)
         .with_drag_and_drop(true)
         .with_icon(egui::IconData { rgba: px, width: 32, height: 32 });
-    if automated {
+    if quiet {
         // screenshot runs: never take focus, stay off the taskbar and off the visible desktop
         vp = vp.with_inner_size([size.0, size.1]).with_active(false).with_taskbar(false).with_position([-(size.0 + 4000.0), 200.0]);
     } else if let Some([x, y, w, h]) = saved.window {
@@ -96,21 +99,23 @@ fn main() {
         let (ww, wh) = ((r.right - r.left) as f32 / scale, (r.bottom - r.top) as f32 / scale);
         vp = vp.with_position([r.left as f32 / scale + (ww - size.0).max(0.0) / 2.0, r.top as f32 / scale + (wh - size.1).max(0.0) / 2.0]);
     }
-    if saved.always_on_top && !automated {
+    if saved.always_on_top && !quiet {
         vp = vp.with_always_on_top();
     }
-    let hotkeys_on = saved.hotkeys && !automated;
-    let tray_on = saved.tray && !automated;
+    // Settings > Size; Auto is 1 on Windows and a guess under Wine (which always says 96 DPI)
+    let zoom = if saved.ui_scale > 0 { saved.ui_scale as f32 / 100.0 } else if automated { 1.0 } else { sys::auto_zoom() };
+    let hotkeys_on = saved.hotkeys && !quiet;
+    let tray_on = saved.tray && !quiet;
     backend::run(
         vp,
-        backend::Opts { headless: automated, minimized: has("--minimized") && !automated, tray: saved.tray && !automated },
+        backend::Opts { headless: automated, minimized: has("--minimized") && !quiet, tray: saved.tray && !quiet, zoom },
         Box::new(move |ctx, window, proxy| {
             window_tweaks(window);
             let c1 = ctx.clone();
             sys::picker::set_wake(Box::new(move || c1.request_repaint()));
             let c2 = ctx.clone();
-            sys::alarm::start(Box::new(move || c2.request_repaint()), automated);
-            if !automated {
+            sys::alarm::start(Box::new(move || c2.request_repaint()), quiet);
+            if !quiet {
                 let c3 = ctx.clone();
                 sys::clipwatch::start(Box::new(move || c3.request_repaint()));
                 let p2 = proxy.clone();

@@ -27,6 +27,7 @@ pub mod graph;
 pub mod home;
 pub mod settings;
 pub mod sounds;
+pub mod overlays;
 pub mod setup;
 pub mod stopwatch;
 pub mod timer;

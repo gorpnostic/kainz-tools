@@ -298,6 +298,8 @@ pub struct State {
     lib_cat: usize,
     lib_q: String,
     lib_opened: bool,
+    /// the library adds to Overlays instead of the board
+    pub lib_target: bool,
     hist: Vec<(Vec<Board>, usize)>,
     fut: Vec<(Vec<Board>, usize)>,
     last: Option<(Vec<Board>, usize)>,
@@ -369,6 +371,11 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         dashed(ui.painter(), r, app.pal.accent);
         ui.painter().text(r.center() - vec2(0.0, 14.0), Align2::CENTER_CENTER, glyph::IMPORT, icon(28.0), app.pal.accent);
         ui.painter().text(r.center() + vec2(0.0, 18.0), Align2::CENTER_CENTER, "Drop pictures or files to put them on the board", semi(15.0), app.pal.text);
+    }
+    if app.dash.library && app.dash.lib_target {
+        // opened for Overlays, then you came here
+        app.dash.library = false;
+        app.dash.lib_target = false;
     }
     if app.dash.library {
         library(app, &ctx, content);
@@ -953,6 +960,18 @@ fn draw_widget(app: &mut App, ui: &mut Ui, rect: Rect, mut v: Widget, edit: bool
     }
 }
 
+/// One widget on its own in `r`: an overlay window, or its preview on the Overlays page. No card (the window is
+/// the card). `live` false draws it without taking clicks.
+pub fn paint_overlay(app: &mut App, ui: &mut Ui, r: Rect, v: &mut Widget, live: bool) {
+    let p = app.pal.clone();
+    let acc = v.accent.map_or(p.accent, |c| Color32::from_rgb(c[0], c[1], c[2]));
+    let Some(spec) = kinds::spec(&v.kind) else { return };
+    let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(r).id_salt(("ovw", v.id, live)));
+    cui.set_clip_rect(r.intersect(ui.clip_rect()));
+    let cx = Cx { p: &p, live, preview: false, acc, id: Id::new(("ovl", v.id)) };
+    (spec.draw)(app, &mut cui, r, v, &cx);
+}
+
 fn dashed(painter: &egui::Painter, r: Rect, col: Color32) {
     let q = r.shrink(0.5);
     let dash = |a: Pos2, b: Pos2| {
@@ -1273,11 +1292,11 @@ fn inspector(app: &mut App, ui: &mut Ui, r: Rect) {
     });
 }
 
-fn label(ui: &Ui, p: &Palette, x: f32, y: f32, text: &str) {
+pub fn label(ui: &Ui, p: &Palette, x: f32, y: f32, text: &str) {
     ui.painter().text(pos2(x, y), Align2::LEFT_CENTER, text, font(12.0), p.text2);
 }
 
-fn heading(ui: &Ui, p: &Palette, x: f32, wd: f32, y: f32, text: &str) -> f32 {
+pub fn heading(ui: &Ui, p: &Palette, x: f32, wd: f32, y: f32, text: &str) -> f32 {
     ui.painter().rect_filled(Rect::from_min_size(pos2(x, y), vec2(wd, 1.0)), 0.0, p.divider);
     ui.painter().text(pos2(x, y + 22.0), Align2::LEFT_CENTER, text, semi(13.0), p.text);
     y + 42.0
@@ -1293,7 +1312,7 @@ pub fn row_combo(app: &mut App, ui: &mut Ui, r: Rect, title: &str, id: &str, val
     }
 }
 
-fn slider(ui: &mut Ui, p: &Palette, r: Rect, id: Id, v: &mut f32, lo: f32, hi: f32) -> bool {
+pub fn slider(ui: &mut Ui, p: &Palette, r: Rect, id: Id, v: &mut f32, lo: f32, hi: f32) -> bool {
     let resp = ui.interact(r, id, Sense::click_and_drag());
     let track = Rect::from_min_max(pos2(r.left() + 10.0, r.center().y - 2.0), pos2(r.right() - 10.0, r.center().y + 2.0));
     let mut changed = false;
@@ -1318,27 +1337,10 @@ fn slider(ui: &mut Ui, p: &Palette, r: Rect, id: Id, v: &mut f32, lo: f32, hi: f
     changed
 }
 
-fn widget_panel(app: &mut App, ui: &mut Ui, x0: f32, wd: f32, mut y: f32, id: u64) -> f32 {
+/// The selected widget's own settings (its Opt list and extra panel), under a "Widget" heading. Returns the new y.
+pub fn widget_options(app: &mut App, ui: &mut Ui, x0: f32, wd: f32, mut y: f32, v: &mut Widget) -> f32 {
     let p = app.pal.clone();
-    let Some(i) = board(app).widgets.iter().position(|v| v.id == id) else { return y };
-    let mut v = board(app).widgets[i].clone();
-    let before = v.clone();
     let Some(spec) = kinds::spec(&v.kind) else { return y };
-
-    // header
-    cards::badge(ui.painter(), pos2(x0 + 18.0, y + 18.0), 18.0, spec.glyph, spec.hue);
-    ui.painter().text(pos2(x0 + 46.0, y + 9.0), Align2::LEFT_CENTER, spec.name, semi(16.0), p.text);
-    let mut job = egui::text::LayoutJob::simple(spec.desc.to_string(), font(12.0), p.text2, wd - 80.0);
-    job.wrap.max_rows = 2;
-    let g = ui.painter().layout_job(job);
-    ui.painter().galley(pos2(x0 + 46.0, y + 20.0), g, p.text2);
-    let close = Rect::from_min_size(pos2(x0 + wd - 30.0, y - 2.0), vec2(30.0, 30.0));
-    if cards::tool_button(ui, &p, close, Id::new("dinsp-close"), glyph::DISMISS, "Board settings") {
-        app.dash.sel = None;
-        return y;
-    }
-    y += 58.0;
-
     if let Some(pick) = app.take_pick("dopt:") {
         let rest = &pick[5..];
         if let Some((k, j)) = rest.rsplit_once(':') {
@@ -1398,19 +1400,16 @@ fn widget_panel(app: &mut App, ui: &mut Ui, x0: f32, wd: f32, mut y: f32, id: u6
     }
     if let Some(extra) = spec.extra {
         let er = Rect::from_min_size(pos2(x0, y), vec2(wd, 900.0));
-        let mut eui = ui.new_child(egui::UiBuilder::new().max_rect(er).id_salt(("dextra", id)));
-        let used = extra(app, &mut eui, er, &mut v);
+        let mut eui = ui.new_child(egui::UiBuilder::new().max_rect(er).id_salt(("dextra", v.id)));
+        let used = extra(app, &mut eui, er, v);
         y += used + 10.0;
     }
+    y
+}
 
-    // look
-    y = heading(ui, &p, x0, wd, y + 4.0, "Look");
-    label(ui, &p, x0, y + 8.0, "Card");
-    if let Some(j) = cards::segmented(ui, &p, Rect::from_min_size(pos2(x0, y + 18.0), vec2(wd, 32.0)), Id::new("dlook-card"), &["Board", "Solid", "Glass", "None"], v.style.min(3) as usize) {
-        v.style = j as u8;
-    }
-    y += 60.0;
-    label(ui, &p, x0, y + 8.0, "Accent");
+/// The accent swatches (the first is the theme's). Returns the new y.
+pub fn accent_row(ui: &mut Ui, p: &Palette, x0: f32, wd: f32, y: f32, v: &mut Widget) -> f32 {
+    label(ui, p, x0, y + 8.0, "Accent");
     let s = 26.0;
     let gap = ((wd - 9.0 * s) / 8.0).max(2.0);
     for k in 0..9 {
@@ -1432,7 +1431,40 @@ fn widget_panel(app: &mut App, ui: &mut Ui, x0: f32, wd: f32, mut y: f32, id: u6
             resp.on_hover_text("Theme accent");
         }
     }
+    y + 60.0
+}
+
+fn widget_panel(app: &mut App, ui: &mut Ui, x0: f32, wd: f32, mut y: f32, id: u64) -> f32 {
+    let p = app.pal.clone();
+    let Some(i) = board(app).widgets.iter().position(|v| v.id == id) else { return y };
+    let mut v = board(app).widgets[i].clone();
+    let before = v.clone();
+    let Some(spec) = kinds::spec(&v.kind) else { return y };
+
+    // header
+    cards::badge(ui.painter(), pos2(x0 + 18.0, y + 18.0), 18.0, spec.glyph, spec.hue);
+    ui.painter().text(pos2(x0 + 46.0, y + 9.0), Align2::LEFT_CENTER, spec.name, semi(16.0), p.text);
+    let mut job = egui::text::LayoutJob::simple(spec.desc.to_string(), font(12.0), p.text2, wd - 80.0);
+    job.wrap.max_rows = 2;
+    let g = ui.painter().layout_job(job);
+    ui.painter().galley(pos2(x0 + 46.0, y + 20.0), g, p.text2);
+    let close = Rect::from_min_size(pos2(x0 + wd - 30.0, y - 2.0), vec2(30.0, 30.0));
+    if cards::tool_button(ui, &p, close, Id::new("dinsp-close"), glyph::DISMISS, "Board settings") {
+        app.dash.sel = None;
+        return y;
+    }
+    y += 58.0;
+
+    y = widget_options(app, ui, x0, wd, y, &mut v);
+
+    // look
+    y = heading(ui, &p, x0, wd, y + 4.0, "Look");
+    label(ui, &p, x0, y + 8.0, "Card");
+    if let Some(j) = cards::segmented(ui, &p, Rect::from_min_size(pos2(x0, y + 18.0), vec2(wd, 32.0)), Id::new("dlook-card"), &["Board", "Solid", "Glass", "None"], v.style.min(3) as usize) {
+        v.style = j as u8;
+    }
     y += 60.0;
+    y = accent_row(ui, &p, x0, wd, y, &mut v);
 
     // placement
     y = heading(ui, &p, x0, wd, y, "Placement");
@@ -1614,7 +1646,7 @@ fn picture_grid(app: &mut App, ui: &mut Ui, x0: f32, y: f32, wd: f32, current: &
 
 // ---------------------------------------------------------------- widget library
 
-fn library(app: &mut App, ctx: &egui::Context, content: Rect) {
+pub fn library(app: &mut App, ctx: &egui::Context, content: Rect) {
     let p = app.pal.clone();
     let t = ease(ctx.animate_bool_with_time(Id::new("dash-lib-t"), true, 0.16));
     let first = !app.dash.lib_opened;
@@ -1646,7 +1678,8 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
     ui.interact(pr, Id::new("dash-lib-panel"), Sense::click());
 
     // header
-    ui.painter().text(pos2(pr.left() + 26.0, pr.top() + 34.0), Align2::LEFT_CENTER, "Add widgets", semi(20.0), p.text);
+    let ovl = app.dash.lib_target;
+    ui.painter().text(pos2(pr.left() + 26.0, pr.top() + 34.0), Align2::LEFT_CENTER, if ovl { "Add an overlay" } else { "Add widgets" }, semi(20.0), p.text);
     let close = Rect::from_min_size(pos2(pr.right() - 48.0, pr.top() + 18.0), vec2(32.0, 32.0));
     if cards::tool_button(ui, &p, close, Id::new("dash-lib-close"), glyph::DISMISS, "Close (Esc)") {
         app.dash.library = false;
@@ -1668,6 +1701,9 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
     let rail = 188.0;
     for (k, c) in cats.iter().enumerate() {
         let i = CAT_IDX[k];
+        if ovl && i == PICS {
+            continue;
+        }
         let r = Rect::from_min_size(pos2(pr.left() + 14.0, y), vec2(rail - 18.0, 36.0));
         let resp = ui.interact(r, Id::new(("dlcat", i)), Sense::click());
         let on = q.is_empty() && app.dash.lib_cat == i;
@@ -1679,7 +1715,7 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
         }
         ui.painter().text(pos2(r.left() + 16.0, r.center().y), Align2::CENTER_CENTER, CAT_GLYPHS[k], icon(13.0), if on { p.accent } else { p.text2 });
         ui.painter().text(pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, *c, if on { semi(14.0) } else { font(14.0) }, p.text);
-        let n = if i == PICS { gallery(app).len() } else { spec_count(i) };
+        let n = if i == PICS { gallery(app).len() } else { spec_count(i, ovl) };
         if n > 0 {
             ui.painter().text(pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, n.to_string(), font(12.0), p.text3);
         }
@@ -1696,7 +1732,7 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
     let mut cui = ui.new_child(egui::UiBuilder::new().max_rect(area).id_salt("dlib-c"));
     cui.set_clip_rect(area);
     let cat = app.dash.lib_cat;
-    let pictures = q.is_empty() && cat == PICS;
+    let pictures = q.is_empty() && cat == PICS && !ovl;
     egui::ScrollArea::vertical().id_salt(("dlib-s", cat)).auto_shrink([false, false]).show(&mut cui, |ui| {
         let h = app.dash.lib_h.max(area.height());
         let (r, _) = ui.allocate_exact_size(vec2(area.width() - 14.0, h), Sense::hover());
@@ -1741,13 +1777,17 @@ fn lib_body(app: &mut App, ui: &mut Ui, pr: Rect, first: bool) {
         } else {
             for (si, s) in SPECS.iter().enumerate() {
                 let hit_q = !q.is_empty() && (s.name.to_lowercase().contains(&q) || s.desc.to_lowercase().contains(&q));
-                if !(hit_q || (q.is_empty() && (cat == 0 || s.cat == cat))) {
+                if !(hit_q || (q.is_empty() && (cat == 0 || s.cat == cat))) || (ovl && crate::ui::overlays::NOT_KINDS.contains(&s.id)) {
                     continue;
                 }
                 let cr = slot(n);
                 n += 1;
                 if lib_card(app, ui, cr, si) {
-                    add_widget(app, s.id, None, None);
+                    if ovl {
+                        crate::ui::overlays::add(app, s.id);
+                    } else {
+                        add_widget(app, s.id, None, None);
+                    }
                 }
             }
             if n == 0 {
@@ -1765,8 +1805,8 @@ const CAT_IDX: [usize; 8] = [0, 1, 2, 6, 3, 4, 5, PICS];
 const CAT_GLYPHS: [&str; 8] = ["\u{F0E2}", "\u{E917}", "\u{E950}", crate::ui::fitness::GLYPH, "\u{E8A9}", "\u{E90F}", "\u{E790}", "\u{EB9F}"];
 const PICS: usize = 7;
 
-fn spec_count(cat: usize) -> usize {
-    SPECS.iter().filter(|s| cat == 0 || s.cat == cat).count()
+fn spec_count(cat: usize, ovl: bool) -> usize {
+    SPECS.iter().filter(|s| (cat == 0 || s.cat == cat) && !(ovl && crate::ui::overlays::NOT_KINDS.contains(&s.id))).count()
 }
 
 use kinds::{CATS, SPECS};

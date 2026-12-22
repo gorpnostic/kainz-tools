@@ -53,6 +53,50 @@ fn main_hwnd() -> Option<HWND> {
     (v != 0).then(|| HWND(v as *mut _))
 }
 
+static SHOW_REQ: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Running under Wine or Proton (Linux, macOS). Wine reports 96 DPI whatever the screen is, so the UI comes up
+/// tiny on a HiDPI screen unless we scale it ourselves.
+pub fn under_wine() -> bool {
+    static W: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *W.get_or_init(|| unsafe {
+        use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+        match GetModuleHandleW(windows::core::w!("ntdll.dll")) {
+            Ok(h) => GetProcAddress(h, windows::core::s!("wine_get_version")).is_some(),
+            Err(_) => false,
+        }
+    })
+}
+
+/// The UI zoom "Auto" means: 1 on Windows (it scales for DPI itself); under Wine at 96 DPI, a guess from the
+/// screen's height (4K and 2880x1920 laptops at 2x, 1600p at 1.5x).
+pub fn auto_zoom() -> f32 {
+    if !under_wine() {
+        return 1.0;
+    }
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() };
+    if dpi != 96 {
+        return 1.0;
+    }
+    let h = unsafe { windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows::Win32::UI::WindowsAndMessaging::SM_CYSCREEN) };
+    if h >= 1900 {
+        2.0
+    } else if h >= 1550 {
+        1.5
+    } else {
+        1.0
+    }
+}
+
+/// Ask the window loop to bring the main window up (from an overlay's right-click).
+pub fn request_show() {
+    SHOW_REQ.store(true, Ordering::Relaxed);
+}
+
+pub fn take_show_request() -> bool {
+    SHOW_REQ.swap(false, Ordering::Relaxed)
+}
+
 pub fn force_foreground() {
     use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
     if let Some(h) = main_hwnd() {

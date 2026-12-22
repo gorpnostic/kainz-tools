@@ -82,8 +82,14 @@ impl Raster {
     }
 
     pub fn render(&mut self, prims: &[ClippedPrimitive], ppp: f32, clear: Color32) {
+        let mut fb = std::mem::take(&mut self.fb);
+        self.render_into(&mut fb, self.w, self.h, prims, ppp, clear);
+        self.fb = fb;
+    }
+
+    /// Paint into another window's framebuffer (an overlay), with the same textures.
+    pub fn render_into(&self, fb: &mut [u32], w: usize, h: usize, prims: &[ClippedPrimitive], ppp: f32, clear: Color32) {
         let c = pack(clear.to_array());
-        let (w, h) = (self.w, self.h);
         // flatten to (clip, mesh, texture) once
         let mut jobs: Vec<([i32; 4], &egui::epaint::Mesh, &Tex)> = Vec::with_capacity(prims.len());
         for cp in prims {
@@ -112,7 +118,7 @@ impl Raster {
         let band_h = h.div_ceil(threads).max(16);
         let jobs = &jobs;
         std::thread::scope(|sc| {
-            for (bi, band) in self.fb.chunks_mut(band_h * w).enumerate() {
+            for (bi, band) in fb.chunks_mut(band_h * w).enumerate() {
                 let by0 = (bi * band_h) as i32;
                 let by1 = by0 + (band.len() / w.max(1)) as i32;
                 sc.spawn(move || {
