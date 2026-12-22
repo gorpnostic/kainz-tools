@@ -217,6 +217,403 @@ pub fn mono(d: &Def) -> String {
     }
 }
 
+/// Where each app's icon comes from: the app's own web page (its site icon, through Google's favicon service)
+/// or, with a leading '!', a direct image URL. Apps without an entry keep their letter tile.
+pub const ICONS: &[(&str, &str)] = &[
+    ("Google.Chrome", "https://developer.chrome.com"),
+    ("Mozilla.Firefox", "https://www.firefox.com"),
+    ("Brave.Brave", "https://brave.com"),
+    ("Opera.OperaGX", "https://www.opera.com/gx"),
+    ("Opera.Opera", "https://www.opera.com"),
+    ("Vivaldi.Vivaldi", "https://vivaldi.com"),
+    ("Zen-Team.Zen-Browser", "https://zen-browser.app"),
+    ("LibreWolf.LibreWolf", "https://librewolf.net"),
+    ("Microsoft.Edge", "https://www.microsoft.com/edge"),
+    ("Discord.Discord", "https://discord.com"),
+    ("SlackTechnologies.Slack", "https://slack.com"),
+    ("Microsoft.Teams", "https://teams.microsoft.com"),
+    ("Zoom.Zoom", "https://zoom.us"),
+    ("Telegram.TelegramDesktop", "https://telegram.org"),
+    ("OpenWhisperSystems.Signal", "https://signal.org"),
+    ("TeamSpeakSystems.TeamSpeakClient", "https://www.teamspeak.com"),
+    ("Mumble.Mumble.Client", "https://www.mumble.info"),
+    ("Element.Element", "https://element.io"),
+    ("Mozilla.Thunderbird", "https://www.thunderbird.net"),
+    ("Valve.Steam", "https://store.steampowered.com"),
+    ("EpicGames.EpicGamesLauncher", "https://store.epicgames.com"),
+    ("ElectronicArts.EADesktop", "https://help.ea.com"),
+    ("Ubisoft.Connect", "https://www.ubisoft.com"),
+    ("GOG.Galaxy", "https://www.gog.com"),
+    ("Blizzard.BattleNet", "https://battle.net"),
+    ("Playnite.Playnite", "https://playnite.link"),
+    ("HeroicGamesLauncher.HeroicGamesLauncher", "https://heroicgameslauncher.com"),
+    ("ItchIo.Itch", "https://itch.io"),
+    ("Mojang.MinecraftLauncher", "https://www.minecraft.net"),
+    ("PrismLauncher.PrismLauncher", "https://prismlauncher.org"),
+    ("Overwolf.CurseForge", "https://www.curseforge.com"),
+    ("Valve.SteamCMD", "https://store.steampowered.com"),
+    ("Parsec.Parsec", "https://parsec.app"),
+    ("MoonlightGameStreamingProject.Moonlight", "https://moonlight-stream.org"),
+    ("Nvidia.GeForceNow", "https://play.geforcenow.com"),
+    ("Guru3D.Afterburner", "https://www.msi.com"),
+    ("Logitech.GHUB", "https://www.logitechg.com"),
+    ("Git.Git", "https://git-scm.com"),
+    ("GitHub.GitHubDesktop", "https://desktop.github.com"),
+    ("GitHub.cli", "https://cli.github.com"),
+    ("Microsoft.VisualStudioCode", "https://code.visualstudio.com"),
+    ("Microsoft.WindowsTerminal", "!https://github.com/microsoft/terminal/raw/main/res/terminal.ico"),
+    ("Microsoft.PowerShell", "!https://github.com/PowerShell/PowerShell/raw/master/assets/Powershell_av_colors.ico"),
+    ("Python.Python.3.13", "https://www.python.org"),
+    ("OpenJS.NodeJS.LTS", "https://nodejs.org"),
+    ("pnpm.pnpm", "https://pnpm.io"),
+    ("Rustlang.Rustup", "https://www.rust-lang.org"),
+    ("GoLang.Go", "https://go.dev"),
+    ("EclipseAdoptium.Temurin.21.JDK", "https://adoptium.net"),
+    ("Microsoft.DotNet.SDK.9", "https://dotnet.microsoft.com"),
+    ("Kitware.CMake", "https://cmake.org"),
+    ("Docker.DockerDesktop", "https://www.docker.com"),
+    ("JetBrains.Toolbox", "https://www.jetbrains.com/toolbox-app/"),
+    ("Notepad++.Notepad++", "https://notepad-plus-plus.org"),
+    ("SublimeHQ.SublimeText.4", "https://www.sublimetext.com"),
+    ("Neovim.Neovim", "https://neovim.io"),
+    ("Postman.Postman", "https://www.postman.com"),
+    ("GodotEngine.GodotEngine", "https://godotengine.org"),
+    ("Unity.UnityHub", "https://unity.com"),
+    ("WinSCP.WinSCP", "https://winscp.net"),
+    ("PuTTY.PuTTY", "https://putty.software"),
+    ("Anthropic.Claude", "https://claude.ai"),
+    ("Anthropic.ClaudeCode", "https://claude.com"),
+    ("OpenAI.Codex", "https://chatgpt.com/codex"),
+    ("Anysphere.Cursor", "https://cursor.com"),
+    ("Ollama.Ollama", "https://ollama.com"),
+    ("ElementLabs.LMStudio", "https://lmstudio.ai"),
+    ("VideoLAN.VLC", "https://www.videolan.org"),
+    ("Spotify.Spotify", "https://open.spotify.com"),
+    ("OBSProject.OBSStudio", "https://obsproject.com"),
+    ("Audacity.Audacity", "https://www.audacityteam.org"),
+    ("HandBrake.HandBrake", "https://handbrake.fr"),
+    ("clsid2.mpc-hc", "!https://github.com/clsid2/mpc-hc/raw/develop/src/mpc-hc/res/icon.ico"),
+    ("PeterPawlowski.foobar2000", "https://www.foobar2000.org"),
+    ("XBMCFoundation.Kodi", "https://kodi.tv"),
+    ("Plex.Plex", "https://www.plex.tv"),
+    ("Stremio.Stremio", "https://www.stremio.com"),
+    ("yt-dlp.yt-dlp", "!https://github.com/yt-dlp.png?size=128"),
+    ("Gyan.FFmpeg", "https://ffmpeg.org"),
+    ("GIMP.GIMP.3", "!https://www.gimp.org/images/frontpage/wilber-big.png"),
+    ("KDE.Krita", "https://krita.org"),
+    ("dotPDN.PaintDotNet", "https://www.getpaint.net"),
+    ("BlenderFoundation.Blender", "https://www.blender.org"),
+    ("Inkscape.Inkscape", "https://inkscape.org"),
+    ("Figma.Figma", "https://www.figma.com"),
+    ("Meltytech.Shotcut", "https://www.shotcut.org"),
+    ("KDE.Kdenlive", "https://kdenlive.org"),
+    ("Cockos.REAPER", "https://www.reaper.fm"),
+    ("LMMS.LMMS", "https://lmms.io"),
+    ("Musescore.Musescore", "https://musescore.org"),
+    ("Adobe.CreativeCloud", "https://www.adobe.com/creativecloud.html"),
+    ("Notion.Notion", "https://www.notion.com"),
+    ("Obsidian.Obsidian", "https://obsidian.md"),
+    ("TheDocumentFoundation.LibreOffice", "https://www.libreoffice.org"),
+    ("Logseq.Logseq", "https://logseq.com"),
+    ("Doist.Todoist", "https://www.todoist.com"),
+    ("Adobe.Acrobat.Reader.64-bit", "https://acrobat.adobe.com"),
+    ("SumatraPDF.SumatraPDF", "https://www.sumatrapdfreader.org"),
+    ("Google.GoogleDrive", "https://drive.google.com"),
+    ("Dropbox.Dropbox", "https://www.dropbox.com"),
+    ("7zip.7zip", "!https://www.7-zip.org/7ziplogo.png"),
+    ("RARLab.WinRAR", "https://www.win-rar.com"),
+    ("voidtools.Everything", "https://www.voidtools.com"),
+    ("Microsoft.PowerToys", "!https://github.com/microsoft/PowerToys/raw/main/src/runner/svgs/icon.ico"),
+    ("ShareX.ShareX", "https://getsharex.com"),
+    ("Flow-Launcher.Flow-Launcher", "https://www.flowlauncher.com"),
+    ("AutoHotkey.AutoHotkey", "https://www.autohotkey.com"),
+    ("CPUID.CPU-Z", "https://www.cpuid.com"),
+    ("TechPowerUp.GPU-Z", "https://www.techpowerup.com"),
+    ("REALiX.HWiNFO", "https://www.hwinfo.com"),
+    ("CrystalDewWorld.CrystalDiskInfo", "https://crystalmark.info"),
+    ("CrystalDewWorld.CrystalDiskMark", "https://crystalmark.info"),
+    ("AntibodySoftware.WizTree", "https://diskanalyzer.com"),
+    ("Rufus.Rufus", "https://rufus.ie"),
+    ("Ventoy.Ventoy", "https://www.ventoy.net"),
+    ("Balena.Etcher", "https://etcher.balena.io"),
+    ("Wagnardsoft.DisplayDriverUninstaller", "https://www.wagnardsoft.com"),
+    ("TechPowerUp.NVCleanstall", "https://www.techpowerup.com"),
+    ("RevoUninstaller.RevoUninstaller", "https://www.revouninstaller.com"),
+    ("FilesCommunity.Files", "https://files.community"),
+    ("qBittorrent.qBittorrent", "https://www.qbittorrent.org"),
+    ("TeamViewer.TeamViewer", "https://www.teamviewer.com"),
+    ("AnyDesk.AnyDesk", "https://anydesk.com"),
+    ("WiresharkFoundation.Wireshark", "https://www.wireshark.org"),
+    ("Bitwarden.Bitwarden", "https://bitwarden.com"),
+    ("AgileBits.1Password", "https://1password.com"),
+    ("KeePassXCTeam.KeePassXC", "https://keepassxc.org"),
+    ("Malwarebytes.Malwarebytes", "https://www.malwarebytes.com"),
+    ("Proton.ProtonVPN", "https://protonvpn.com"),
+    ("Tailscale.Tailscale", "https://tailscale.com"),
+    ("Microsoft.VCRedist.2015+.x64", "https://visualstudio.microsoft.com"),
+    ("Microsoft.DotNet.DesktopRuntime.8", "https://dotnet.microsoft.com"),
+    ("Microsoft.DirectX", "https://www.microsoft.com"),
+    ("Oracle.JavaRuntimeEnvironment", "https://dev.java"),
+    ("Microsoft.XNARedist", "https://www.microsoft.com"),
+];
+
+// ---------------------------------------------------------------- icons
+
+/// An app icon, straight RGBA at up to 128 px, plus how dark it is and how much of its square it covers
+/// (dark see-through logos get a light plate on dark themes).
+pub struct Icon {
+    pub w: usize,
+    pub h: usize,
+    pub px: Vec<u8>,
+    pub lum: f32,
+    pub cover: f32,
+    /// mean luminance of the outline (opaque pixels touching transparency): what decides whether it vanishes on the card
+    pub edge: f32,
+}
+
+/// Icons smaller than this (a 16 px favicon) look worse than the letter tile.
+const MIN_ICON: usize = 28;
+const ICON_MAX_AGE: u64 = 30 * 24 * 3600;
+
+type IconMap = HashMap<&'static str, Option<std::sync::Arc<Icon>>>;
+
+fn icon_map() -> &'static Mutex<IconMap> {
+    static M: OnceLock<Mutex<IconMap>> = OnceLock::new();
+    M.get_or_init(Default::default)
+}
+
+pub static ICONS_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// None = not loaded yet, Some(None) = no usable icon (letter tile), Some(Some) = the icon.
+pub fn icon(id: &str) -> Option<Option<std::sync::Arc<Icon>>> {
+    icon_map().lock().unwrap().get(id).cloned()
+}
+
+fn icon_dir() -> std::path::PathBuf {
+    super::data_dir().join("appicons")
+}
+
+fn icon_file(id: &str) -> String {
+    id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).collect()
+}
+
+pub fn icon_url(id: &str) -> Option<String> {
+    let src = ICONS.iter().find(|(k, _)| *k == id)?.1;
+    Some(match src.strip_prefix('!') {
+        Some(direct) => direct.to_string(),
+        None => format!("https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&size=128&url={}", super::net::enc(src)),
+    })
+}
+
+/// Site icons often come as a logo on a plain white square. Cut the white away where it touches the edge (soft
+/// fringe, so no halo), then round the corners of anything that's still a full square, so every icon reads as a
+/// shape on the card like the others.
+pub fn tidy(w: usize, h: usize, px: &mut [u8]) {
+    let white = |p: &[u8]| p[3] > 200 && p[0].min(p[1]).min(p[2]) >= 226 && p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]) < 14;
+    let border: Vec<usize> = (0..w).flat_map(|x| [x, (h - 1) * w + x]).chain((0..h).flat_map(|y| [y * w, y * w + w - 1])).collect();
+    let n_white = border.iter().filter(|&&i| white(&px[i * 4..i * 4 + 4])).count();
+    if n_white * 10 >= border.len() * 6 {
+        let mut gone = vec![false; w * h];
+        let mut stack: Vec<usize> = border.into_iter().filter(|&i| white(&px[i * 4..i * 4 + 4])).collect();
+        while let Some(i) = stack.pop() {
+            if gone[i] || !white(&px[i * 4..i * 4 + 4]) {
+                continue;
+            }
+            gone[i] = true;
+            let (x, y) = (i % w, i / w);
+            if x > 0 { stack.push(i - 1); }
+            if x + 1 < w { stack.push(i + 1); }
+            if y > 0 { stack.push(i - w); }
+            if y + 1 < h { stack.push(i + w); }
+        }
+        for i in 0..w * h {
+            if gone[i] {
+                px[i * 4 + 3] = 0;
+                continue;
+            }
+            // anti-aliased edge next to the removed white: fade it by how white it is
+            let (x, y) = (i % w, i / w);
+            let near = (x > 0 && gone[i - 1]) || (x + 1 < w && gone[i + 1]) || (y > 0 && gone[i - w]) || (y + 1 < h && gone[i + w]);
+            if near {
+                let m = px[i * 4].min(px[i * 4 + 1]).min(px[i * 4 + 2]) as f32;
+                if m > 150.0 {
+                    let k = ((226.0 - m) / 76.0).clamp(0.0, 1.0);
+                    px[i * 4 + 3] = (px[i * 4 + 3] as f32 * k) as u8;
+                }
+            }
+        }
+    }
+    // still a full square (Element, Zen, Minecraft): round it like an app tile
+    let corner = |x: usize, y: usize| px[(y * w + x) * 4 + 3] > 200;
+    if w > 8 && h > 8 && corner(1, 1) && corner(w - 2, 1) && corner(1, h - 2) && corner(w - 2, h - 2) {
+        let r = w.min(h) as f32 * 0.22;
+        for y in 0..h {
+            for x in 0..w {
+                let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+                let cx = fx.clamp(r, w as f32 - r);
+                let cy = fy.clamp(r, h as f32 - r);
+                let d = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt();
+                let cov = (r - d + 0.5).clamp(0.0, 1.0);
+                if cov < 1.0 {
+                    let a = &mut px[(y * w + x) * 4 + 3];
+                    *a = (*a as f32 * cov) as u8;
+                }
+            }
+        }
+    }
+}
+
+fn make_icon(w: usize, h: usize, mut px: Vec<u8>) -> Icon {
+    tidy(w, h, &mut px);
+    let (mut l, mut a) = (0.0f64, 0.0f64);
+    for p in px.chunks_exact(4) {
+        let al = p[3] as f64 / 255.0;
+        l += al * (0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64);
+        a += al;
+    }
+    let (mut el, mut en) = (0.0f64, 0.0f64);
+    let alpha = |x: isize, y: isize| if x < 0 || y < 0 || x >= w as isize || y >= h as isize { 0 } else { px[(y as usize * w + x as usize) * 4 + 3] };
+    for y in 0..h as isize {
+        for x in 0..w as isize {
+            if alpha(x, y) > 128 && [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|(dx, dy)| alpha(x + dx, y + dy) < 64) {
+                let p = &px[(y as usize * w + x as usize) * 4..][..3];
+                el += 0.2126 * p[0] as f64 + 0.7152 * p[1] as f64 + 0.0722 * p[2] as f64;
+                en += 1.0;
+            }
+        }
+    }
+    Icon { w, h, lum: if a > 0.0 { (l / a) as f32 } else { 0.0 }, cover: (a / (w * h).max(1) as f64) as f32, edge: if en > 0.0 { (el / en) as f32 } else { 255.0 }, px }
+}
+
+fn fresh(p: &std::path::Path) -> bool {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age.as_secs() < ICON_MAX_AGE)
+}
+
+/// Download one icon, keep its biggest frame, cache it as a PNG. Err = nothing usable.
+fn fetch_icon(id: &'static str) -> Result<Icon, String> {
+    let url = icon_url(id).ok_or("no source")?;
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(15))).user_agent("KainzTools").build().into();
+    let bytes = agent.get(&url).call().map_err(|e| e.to_string())?.body_mut().with_config().limit(4 << 20).read_to_vec().map_err(|e| e.to_string())?;
+    let dir = icon_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let tmp = dir.join(format!("{}.download", icon_file(id)));
+    std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
+    let dec = super::image::decode_largest(&tmp, 128);
+    let _ = std::fs::remove_file(&tmp);
+    let (w, h, px) = dec?;
+    if w.max(h) < MIN_ICON {
+        return Err(format!("only {w} px"));
+    }
+    let _ = save_png(&dir.join(format!("{}.png", icon_file(id))), w, h, &px);
+    Ok(make_icon(w, h, px))
+}
+
+fn save_png(path: &std::path::Path, w: usize, h: usize, px: &[u8]) -> Result<(), String> {
+    let f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_compression(png::Compression::Fast);
+    let mut wr = enc.write_header().map_err(|e| e.to_string())?;
+    wr.write_image_data(px).map_err(|e| e.to_string())
+}
+
+/// Once per run: cached icons load right away, missing or month-old ones download (6 at a time) in the background.
+pub fn load_icons() {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    ICONS_BUSY.store(true, Ordering::Relaxed);
+    std::thread::spawn(|| {
+        let dir = icon_dir();
+        let mut todo: Vec<&'static str> = Vec::new();
+        for d in CATALOG {
+            let png = dir.join(format!("{}.png", icon_file(d.id)));
+            let none = dir.join(format!("{}.none", icon_file(d.id)));
+            let got = if png.exists() { super::image::decode(&png, 128).ok().map(|(w, h, px)| make_icon(w, h, px)) } else { None };
+            match got {
+                Some(i) => {
+                    icon_map().lock().unwrap().insert(d.id, Some(std::sync::Arc::new(i)));
+                    if !fresh(&png) {
+                        todo.push(d.id);
+                    }
+                }
+                None if icon_url(d.id).is_none() || fresh(&none) => {
+                    icon_map().lock().unwrap().insert(d.id, None);
+                }
+                None => todo.push(d.id),
+            }
+        }
+        GEN.fetch_add(1, Ordering::Relaxed);
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..6 {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&id) = todo.get(i) else { break };
+                    match fetch_icon(id) {
+                        Ok(ic) => {
+                            icon_map().lock().unwrap().insert(id, Some(std::sync::Arc::new(ic)));
+                        }
+                        Err(_) => {
+                            let mut m = icon_map().lock().unwrap();
+                            // a stale cached icon beats the letter tile
+                            if !matches!(m.get(id), Some(Some(_))) {
+                                m.insert(id, None);
+                                let _ = std::fs::write(dir.join(format!("{}.none", icon_file(id))), b"");
+                            }
+                        }
+                    }
+                    GEN.fetch_add(1, Ordering::Relaxed);
+                });
+            }
+        });
+        ICONS_BUSY.store(false, Ordering::Relaxed);
+        GEN.fetch_add(1, Ordering::Relaxed);
+    });
+}
+
+/// Area-average resample (premultiplied, so see-through edges don't go dark) to exactly tw x th.
+pub fn resample(w: usize, h: usize, px: &[u8], tw: usize, th: usize) -> Vec<u8> {
+    let mut out = vec![0u8; tw * th * 4];
+    let (sx, sy) = (w as f32 / tw as f32, h as f32 / th as f32);
+    for y in 0..th {
+        let (y0, y1) = (y as f32 * sy, (y + 1) as f32 * sy);
+        for x in 0..tw {
+            let (x0, x1) = (x as f32 * sx, (x + 1) as f32 * sx);
+            let mut acc = [0f32; 4];
+            let mut wsum = 0f32;
+            let mut yy = y0.floor() as usize;
+            while (yy as f32) < y1 && yy < h {
+                let wy = (y1.min(yy as f32 + 1.0) - y0.max(yy as f32)).max(0.0);
+                let mut xx = x0.floor() as usize;
+                while (xx as f32) < x1 && xx < w {
+                    let wx = (x1.min(xx as f32 + 1.0) - x0.max(xx as f32)).max(0.0);
+                    let k = wx * wy;
+                    let p = &px[(yy * w + xx) * 4..][..4];
+                    let a = p[3] as f32 / 255.0;
+                    acc[0] += p[0] as f32 * a * k;
+                    acc[1] += p[1] as f32 * a * k;
+                    acc[2] += p[2] as f32 * a * k;
+                    acc[3] += a * k;
+                    wsum += k;
+                    xx += 1;
+                }
+                yy += 1;
+            }
+            let o = &mut out[(y * tw + x) * 4..][..4];
+            if acc[3] > 0.0 {
+                for c in 0..3 {
+                    o[c] = (acc[c] / acc[3]).round().clamp(0.0, 255.0) as u8;
+                }
+                o[3] = (acc[3] / wsum.max(1e-6) * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    out
+}
+
 // ---------------------------------------------------------------- what's installed
 
 #[derive(Clone, Debug, Default)]
@@ -599,6 +996,41 @@ mod tests {
             }
         }
         assert!(CATALOG.len() >= 120);
+    }
+
+    #[test]
+    fn icon_sources_and_resample() {
+        for (id, _) in ICONS {
+            assert!(def(id).is_some(), "icon for unknown app {id}");
+        }
+        assert!(icon_url("Valve.Steam").unwrap().contains("store.steampowered.com"));
+        assert!(icon_url("Microsoft.WindowsTerminal").unwrap().starts_with("https://github.com/"));
+        // 4x4 half opaque red / half transparent -> 2x2 keeps red colour, halves alpha on the edge column
+        let mut px = vec![0u8; 4 * 4 * 4];
+        for y in 0..4 {
+            for x in 0..3 {
+                px[(y * 4 + x) * 4..][..4].copy_from_slice(&[255, 0, 0, 255]);
+            }
+        }
+        let r = resample(4, 4, &px, 2, 2);
+        assert_eq!(&r[0..4], &[255, 0, 0, 255]);
+        assert_eq!(&r[4..8], &[255, 0, 0, 128]);
+    }
+
+    /// Downloads every icon into a scratch data folder and prints the ones that failed.
+    /// `KT_DATA=<empty dir> cargo test --release -- --ignored icons_live --nocapture`
+    #[test]
+    #[ignore]
+    fn icons_live() {
+        let t0 = std::time::Instant::now();
+        let mut bad = Vec::new();
+        for (id, _) in ICONS {
+            match fetch_icon(def(id).unwrap().id) {
+                Ok(i) => assert!(i.w >= MIN_ICON),
+                Err(e) => bad.push(format!("{id}: {e}")),
+            }
+        }
+        println!("{} of {} icons in {:.1}s; failed: {bad:?}", ICONS.len() - bad.len(), ICONS.len(), t0.elapsed().as_secs_f32());
     }
 
     #[test]

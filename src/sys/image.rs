@@ -25,13 +25,34 @@ pub fn path_of(id: &str) -> PathBuf {
 
 /// Decode to straight (not premultiplied) RGBA, scaled down so the longest side is at most `max_side`.
 pub fn decode(path: &Path, max_side: u32) -> Result<(usize, usize, Vec<u8>), String> {
+    decode_frame(path, max_side, false)
+}
+
+/// Like `decode`, but from the biggest frame (an .ico holds 16 px to 256 px versions; frame 0 is often the smallest).
+pub fn decode_largest(path: &Path, max_side: u32) -> Result<(usize, usize, Vec<u8>), String> {
+    decode_frame(path, max_side, true)
+}
+
+fn decode_frame(path: &Path, max_side: u32, largest: bool) -> Result<(usize, usize, Vec<u8>), String> {
     unsafe {
         // fine if COM is already up on this thread (any mode)
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).map_err(|e| e.message())?;
         let w: Vec<u16> = path.as_os_str().to_string_lossy().encode_utf16().chain(std::iter::once(0)).collect();
         let dec = f.CreateDecoderFromFilename(PCWSTR(w.as_ptr()), None, GENERIC_READ, WICDecodeMetadataCacheOnDemand).map_err(|_| "Windows can't open this kind of picture".to_string())?;
-        let frame = dec.GetFrame(0).map_err(|e| e.message())?;
+        let mut pick = 0;
+        if largest {
+            let mut best = 0u64;
+            for i in 0..dec.GetFrameCount().unwrap_or(1) {
+                let Ok(fr) = dec.GetFrame(i) else { continue };
+                let (mut w, mut h) = (0u32, 0u32);
+                if fr.GetSize(&mut w, &mut h).is_ok() && (w as u64 * h as u64) > best {
+                    best = w as u64 * h as u64;
+                    pick = i;
+                }
+            }
+        }
+        let frame = dec.GetFrame(pick).map_err(|e| e.message())?;
         let (mut iw, mut ih) = (0u32, 0u32);
         frame.GetSize(&mut iw, &mut ih).map_err(|e| e.message())?;
         if iw == 0 || ih == 0 {

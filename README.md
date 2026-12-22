@@ -140,7 +140,8 @@ Click cards to select them (or use **Packs**), then **Install**, **Update** or *
 the bottom. Apps run one at a time, silently, without a console window; installers that need admin rights
 show the normal Windows prompt. Leaving the page doesn't stop the queue, and a note pops up when it's done.
 Right-click a card for one-off actions. Every id in the list is checked against winget by a test
-(`catalog_ids_live`).
+(`catalog_ids_live`). App icons are fetched once from each app's site (through Google's favicon service),
+kept in the data folder under `appicons\` and refreshed monthly; apps without a usable icon get a letter tile.
 
 ## Extras
 
@@ -165,6 +166,7 @@ No accounts, no telemetry, no ads. KainzTools only goes online for what you ask 
 | Network page | your router and 1.1.1.1 | ping (ICMP echo), only while the page is open |
 | Calendar sync | Google / Cal.com | your own keys, only if you connected them |
 | Apps page | Microsoft's winget source, then each app's own download site | which apps are installed is checked on this PC; downloads happen only when you install |
+| Apps icons | Google's favicon service (`t2.gstatic.com`, sent each app's homepage address), a few straight from GitHub / gimp.org / 7-zip.org | first visit to the Apps page, then once a month; nothing about you or your PC |
 | Check for updates | GitHub API | nothing personal, only when you click it |
 
 Everything else stays in the data folder, `%LOCALAPPDATA%\KainzTools`: settings and history in
@@ -195,7 +197,8 @@ cargo build --release
   `monitor_live`, `diskscan_live` (`KT_SCAN=<folder>`), `jobs` (`KT_JOBTEST=<empty dir>`), `speed_live`,
   `ping_live`, `index_live` (walks C:), `calsync_live` (fake keys, checks the error messages),
   `extras_detect` (detection only, installs nothing), `apps_live` (what's installed + a fake-id install,
-  changes nothing), `catalog_ids_live` (every Apps id exists in winget, ~50 s), `make_ico` (regenerates `assets/app.ico`).
+  changes nothing), `catalog_ids_live` (every Apps id exists in winget, ~50 s), `icons_live` (fetches every app icon into
+  `KT_DATA`, ~15 s), `make_ico` (regenerates `assets/app.ico`).
 - **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
   frames]`. `--demo` fills pages with made-up data, `--setup N` opens the setup wizard at step N (0-5),

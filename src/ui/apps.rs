@@ -28,6 +28,8 @@ pub struct State {
     confirm: Option<Vec<&'static str>>,
     asked: bool,
     was_working: bool,
+    /// app icons as textures, sized to the exact screen pixels they're drawn at (the CPU renderer has no mipmaps)
+    tex: std::collections::HashMap<&'static str, (egui::TextureHandle, usize)>,
 }
 
 /// Every frame: when a batch finishes while you're on another page, say how it went.
@@ -49,7 +51,7 @@ pub fn pump(app: &mut App) {
 }
 
 pub fn busy() -> bool {
-    ap::scan(|s| s.busy) || ap::working()
+    ap::scan(|s| s.busy) || ap::working() || ap::ICONS_BUSY.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 fn green(p: &Palette) -> Color32 {
@@ -87,6 +89,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         app.apps.asked = true;
         ap::refresh();
     }
+    ap::load_icons();
     let (scanned, scanning, n_inst, n_upd, err) = ap::scan(|s| (s.done, s.busy, s.apps.len(), s.apps.values().filter(|i| i.update.is_some()).count(), s.error.clone()));
     let sub = if !scanned && scanning {
         "Checking what's installed\u{2026}".to_string()
@@ -201,6 +204,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         let mut clicked: Option<&'static str> = None;
         let mut menu: Option<(&'static str, egui::Pos2)> = None;
         let sel = &app.apps.sel;
+        let tex = &mut app.apps.tex;
         super::scroll_body(ui, grid, "apps-grid", total, |ui, r| {
             let vis = ui.clip_rect();
             let mut yy = r.top();
@@ -216,7 +220,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
                         continue;
                     }
                     let job = jobs.iter().rev().find(|j| j.id == d.id);
-                    match card(ui, &p, cr, d, installed.get(d.id), job, sel.contains(d.id), selecting) {
+                    match card(ui, &p, cr, d, installed.get(d.id), job, sel.contains(d.id), selecting, tex) {
                         Some(true) => clicked = Some(d.id),
                         Some(false) => menu = Some((d.id, ui.ctx().pointer_latest_pos().unwrap_or(cr.center()))),
                         None => {}
@@ -256,7 +260,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
 
 /// One app card. Some(true) = clicked (toggle selection), Some(false) = right-clicked.
 #[allow(clippy::too_many_arguments)]
-fn card(ui: &mut Ui, p: &Palette, r: Rect, d: &ap::Def, inst: Option<&ap::Installed>, job: Option<&ap::Job>, on: bool, selecting: bool) -> Option<bool> {
+fn card(ui: &mut Ui, p: &Palette, r: Rect, d: &ap::Def, inst: Option<&ap::Installed>, job: Option<&ap::Job>, on: bool, selecting: bool, tex: &mut std::collections::HashMap<&'static str, (egui::TextureHandle, usize)>) -> Option<bool> {
     let resp = ui.interact(r, Id::new("app-card").with(d.id), Sense::click());
     let hov = resp.hovered();
     ui.painter().rect_filled(r, w::r(8), if on { p.accent.gamma_multiply(if p.dark { 0.10 } else { 0.07 }) } else { p.card });
@@ -265,16 +269,12 @@ fn card(ui: &mut Ui, p: &Palette, r: Rect, d: &ap::Def, inst: Option<&ap::Instal
     }
     ui.painter().rect_stroke(r, w::r(8), Stroke::new(1.0, if on { p.accent.gamma_multiply(0.7) } else { p.card_border }), StrokeKind::Inside);
 
-    // tile: brand colour + letters, a soft top highlight so dark brands still read on dark cards
     let t = Rect::from_center_size(pos2(r.left() + 14.0 + 22.0, r.center().y), vec2(44.0, 44.0));
-    let col = hex(d.color);
-    ui.painter().rect_filled(t, w::r(10), col);
-    ui.painter().rect_filled(Rect::from_min_max(t.min, pos2(t.right(), t.center().y)), egui::CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, Color32::from_white_alpha(14));
-    ui.painter().rect_stroke(t, w::r(10), Stroke::new(1.0, Color32::from_white_alpha(if p.dark { 22 } else { 0 })), StrokeKind::Inside);
-    let m = ap::mono(d);
-    let lum = 0.2126 * col.r() as f32 + 0.7152 * col.g() as f32 + 0.0722 * col.b() as f32;
-    let fg = if lum > 170.0 { Color32::from_rgb(0x1A, 0x1A, 0x1A) } else { Color32::WHITE };
-    ui.painter().text(t.center(), Align2::CENTER_CENTER, &m, semi(match m.chars().count() { 1 => 19.0, 2 => 16.0, _ => 13.0 }), fg);
+    if let Some(Some(ic)) = ap::icon(d.id) {
+        app_icon(ui, p, t, d.id, &ic, tex);
+    } else {
+        letter_tile(ui, p, t, d);
+    }
 
     // text
     let x = t.right() + 14.0;
@@ -358,6 +358,55 @@ fn card(ui: &mut Ui, p: &Palette, r: Rect, d: &ap::Def, inst: Option<&ap::Instal
         return Some(false);
     }
     resp.clicked().then_some(true)
+}
+
+
+/// The app's real icon in the 44 px slot. Dark see-through logos (Ubisoft, Unity, GitHub) sit on a light plate
+/// in dark themes, white ones on a dark plate in light themes, so every icon keeps its outline.
+fn app_icon(ui: &Ui, p: &Palette, t: Rect, id: &'static str, ic: &ap::Icon, tex: &mut std::collections::HashMap<&'static str, (egui::TextureHandle, usize)>) {
+    let see_through = ic.cover < 0.85;
+    let plate = if p.dark && see_through && ic.edge < 60.0 {
+        Some(Color32::from_gray(0xE6))
+    } else if !p.dark && see_through && ic.edge > 228.0 {
+        Some(p.g(0x3A))
+    } else {
+        None
+    };
+    let side = if plate.is_some() { 30.0 } else { 40.0 };
+    if let Some(c) = plate {
+        ui.painter().rect_filled(t.shrink(1.0), w::r(10), c);
+    }
+    let ppp = ui.ctx().pixels_per_point();
+    let n = (side * ppp).round().max(8.0) as usize;
+    let (tw, th) = if ic.w >= ic.h { (n, (n * ic.h / ic.w.max(1)).max(1)) } else { ((n * ic.w / ic.h.max(1)).max(1), n) };
+    let stale = tex.get(id).is_none_or(|(_, s)| *s != n);
+    if stale {
+        let px = ap::resample(ic.w, ic.h, &ic.px, tw, th);
+        let h = ui.ctx().load_texture(format!("appicon-{id}"), egui::ColorImage::from_rgba_unmultiplied([tw, th], &px), egui::TextureOptions::NEAREST);
+        tex.insert(id, (h, n));
+    }
+    let (h, _) = &tex[id];
+    let dr = Rect::from_center_size(t.center(), vec2(tw as f32 / ppp, th as f32 / ppp));
+    // snap to whole screen pixels so the 1:1 texture stays sharp
+    let dr = Rect::from_min_size(pos2((dr.left() * ppp).round() / ppp, (dr.top() * ppp).round() / ppp), dr.size());
+    ui.painter().image(h.id(), dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    // full tiles that match the card (white ones in light themes, black ones in dark): a hairline keeps the edge
+    if plate.is_none() && !see_through && ((!p.dark && ic.edge > 228.0) || (p.dark && ic.edge < 60.0)) {
+        let col = if p.dark { Color32::from_white_alpha(46) } else { p.card_border };
+        ui.painter().rect_stroke(dr, w::r((dr.width() * 0.22) as u8), Stroke::new(1.0, col), StrokeKind::Inside);
+    }
+}
+
+/// Fallback when an app has no usable icon: brand colour + letters.
+fn letter_tile(ui: &Ui, p: &Palette, t: Rect, d: &ap::Def) {
+    let col = hex(d.color);
+    ui.painter().rect_filled(t, w::r(10), col);
+    ui.painter().rect_filled(Rect::from_min_max(t.min, pos2(t.right(), t.center().y)), egui::CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, Color32::from_white_alpha(14));
+    ui.painter().rect_stroke(t, w::r(10), Stroke::new(1.0, Color32::from_white_alpha(if p.dark { 22 } else { 0 })), StrokeKind::Inside);
+    let m = ap::mono(d);
+    let lum = 0.2126 * col.r() as f32 + 0.7152 * col.g() as f32 + 0.0722 * col.b() as f32;
+    let fg = if lum > 170.0 { Color32::from_rgb(0x1A, 0x1A, 0x1A) } else { Color32::WHITE };
+    ui.painter().text(t.center(), Align2::CENTER_CENTER, &m, semi(match m.chars().count() { 1 => 19.0, 2 => 16.0, _ => 13.0 }), fg);
 }
 
 fn action_bar(app: &mut App, ui: &mut Ui, p: &Palette, r: Rect, installed: &std::collections::HashMap<&'static str, ap::Installed>, jobs: &[ap::Job]) {
