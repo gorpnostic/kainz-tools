@@ -100,9 +100,10 @@ fn main() {
         vp = vp.with_always_on_top();
     }
     let hotkeys_on = saved.hotkeys && !automated;
+    let tray_on = saved.tray && !automated;
     backend::run(
         vp,
-        backend::Opts { headless: automated, minimized: has("--minimized") && !automated },
+        backend::Opts { headless: automated, minimized: has("--minimized") && !automated, tray: saved.tray && !automated },
         Box::new(move |ctx, window, proxy| {
             window_tweaks(window);
             let c1 = ctx.clone();
@@ -112,9 +113,20 @@ fn main() {
             if !automated {
                 let c3 = ctx.clone();
                 sys::clipwatch::start(Box::new(move || c3.request_repaint()));
+                let p2 = proxy.clone();
                 sys::hotkeys::start(Box::new(move |id| {
                     let _ = proxy.send_event(backend::UserEvent::Hotkey(id));
                 }), hotkeys_on);
+                sys::tray::start(Box::new(move |cmd| {
+                    let ev = match cmd {
+                        sys::tray::OPEN => backend::UserEvent::Show,
+                        sys::tray::PICK => backend::UserEvent::Hotkey(sys::hotkeys::PICK),
+                        sys::tray::RULER => backend::UserEvent::Hotkey(sys::hotkeys::RULER),
+                        sys::tray::QUIT => backend::UserEvent::Quit,
+                        _ => return,
+                    };
+                    let _ = p2.send_event(ev);
+                }), tray_on);
             }
             log("window created");
             App::new(ctx, saved, cli)

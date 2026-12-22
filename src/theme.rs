@@ -580,6 +580,10 @@ pub mod glyph {
     pub const RULES: &str = "\u{E71C}";
     pub const PROBALANCE: &str = "\u{E9E9}";
     pub const POWER: &str = "\u{E945}";
+    /// Taskbar
+    pub const TRAY: &str = "\u{E7C4}";
+    /// BackToWindow
+    pub const CLOSE_TRAY: &str = "\u{E73F}";
     pub const LOG: &str = "\u{E81C}";
     pub const GAME: &str = "\u{E7FC}";
     pub const ADD: &str = "\u{E710}";

@@ -295,6 +295,12 @@ pub struct Saved {
     pub hidden: Vec<String>,
     /// the first-run setup was finished or skipped
     pub setup_done: bool,
+    /// icon in the notification area (sys::tray)
+    pub tray: bool,
+    /// the X button (and Alt+F4) hides the window to the tray instead of quitting
+    pub close_to_tray: bool,
+    /// the "still running in the tray" note was shown once
+    pub tray_hint_done: bool,
 }
 
 impl Default for Saved {
@@ -332,6 +338,9 @@ impl Default for Saved {
             user_name: String::new(),
             hidden: Vec::new(),
             setup_done: false,
+            tray: true,
+            close_to_tray: true,
+            tray_hint_done: false,
         }
     }
 }
@@ -679,6 +688,22 @@ impl App {
     pub fn protractor(&mut self) {
         let a = self.pal.accent;
         crate::sys::ruler::open_mode([a.r(), a.g(), a.b()], 4);
+    }
+
+    /// Should closing the window hide it to the tray rather than quit?
+    pub fn closes_to_tray(&self) -> bool {
+        self.s.tray && self.s.close_to_tray && crate::sys::tray::shown() && !self.cli.demo && self.cli.shot.is_none()
+    }
+
+    /// The window just went to the tray: save now (the process may be ended at sign-out without on_exit), and say
+    /// where it went the first time.
+    pub fn on_hide(&mut self) {
+        crate::sys::picker::cancel();
+        if !self.s.tray_hint_done {
+            self.s.tray_hint_done = true;
+            crate::sys::tray::hint();
+        }
+        self.save_now();
     }
 
     pub fn on_exit(&mut self) {

@@ -612,7 +612,8 @@ pub fn extras_panel(app: &mut App, ui: &mut Ui, wd: f32, only: Option<&[&str]>) 
 pub fn windows_panel(app: &mut App, ui: &mut Ui, wd: f32) {
     let p = app.pal.clone();
     let demo = app.cli.demo || app.cli.shot.is_some();
-    let r = cards::card(ui, &p, wd, glyph::POWER, "Start with Windows", "Opens minimized when you sign in, so hotkeys and timers are ready", w::r(4));
+    let sub = if app.s.tray { "Starts in the tray when you sign in, so hotkeys and timers are ready" } else { "Opens minimized when you sign in, so hotkeys and timers are ready" };
+    let r = cards::card(ui, &p, wd, glyph::POWER, "Start with Windows", sub, w::r(4));
     let mut on = extras::starts_with_windows();
     if cards::toggle_right(ui, &p, r, "x-run", &mut on) && !demo && !extras::set_start_with_windows(on) {
         app.toast("Couldn't change the startup setting");
@@ -622,5 +623,15 @@ pub fn windows_panel(app: &mut App, ui: &mut Ui, wd: f32) {
     let mut on = extras::has_shortcut();
     if cards::toggle_right(ui, &p, r, "x-lnk", &mut on) && !demo && !extras::set_shortcut(on) {
         app.toast("Couldn't change the Start menu shortcut");
+    }
+    ui.add_space(4.0);
+    let r = cards::card(ui, &p, wd, glyph::TRAY, "Tray icon", "Next to the clock: click to open, right-click for the color picker, ruler and Quit", w::r(4));
+    if cards::toggle_right(ui, &p, r, "x-tray", &mut app.s.tray) && !demo {
+        crate::sys::tray::set_enabled(app.s.tray);
+    }
+    if app.s.tray {
+        ui.add_space(4.0);
+        let r = cards::card(ui, &p, wd, glyph::CLOSE_TRAY, "Close to the tray", "The X button hides the window and keeps hotkeys and timers running", w::r(4));
+        cards::toggle_right(ui, &p, r, "x-ctray", &mut app.s.close_to_tray);
     }
 }

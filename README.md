@@ -89,6 +89,15 @@ add it.
 The three global hotkeys can be turned off in **Settings > Hotkeys**. Starting KainzTools a second time
 brings the open one forward.
 
+### Tray icon
+
+KainzTools sits in the notification area next to the clock: click the icon to open it, right-click for
+**Pick a color**, **Measure the screen** and **Quit**. By default the X button (and Alt+F4) hides the window
+to the tray, so hotkeys and timers keep working; the first time, a note says where it went. With **Start
+with Windows** on it starts straight in the tray. Both are toggles in **Settings > Extras** (Tray icon,
+Close to the tray); with the tray icon off, X quits as before. If Windows hides new icons, drag it out of
+the ^ overflow onto the taskbar.
+
 ## Find: with or without Everything
 
 Find doesn't need anything installed. Its own index walks your fixed drives once in the background (around
@@ -212,7 +221,7 @@ cargo build --release
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
   the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
-  Cal.com sync, `apps.rs` the Apps catalog + winget queue, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
+  Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
 
 ## Status
@@ -230,9 +239,12 @@ Not tested yet: a full Google sign-in and Cal.com sync with real keys (requests,
 covered; the happy path needs real credentials), the winget installs themselves (only detection ran),
 start with Windows across a real reboot.
 
+Tray: tested by messages to a test instance started with `--minimized` (icon registered, window stays
+hidden, WM_CLOSE hides instead of quitting and saves state, the menu's Quit exits). The menu itself and the
+first-close note were not opened in testing; check them by hand.
+
 ## Ideas
 
-- Tray icon (close to tray, timers keep ringing)
 - Calendar: edit synced events, more providers (Outlook, iCal URL), import an .ics
 - Find: watch the disk between index refreshes (USN journal), drag results into other apps
 - Sens converter for games, regex tester, OCR snip

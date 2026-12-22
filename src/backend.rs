@@ -19,12 +19,16 @@ pub enum UserEvent {
     Show,
     /// a global hotkey (sys::hotkeys ids)
     Hotkey(i32),
+    /// Quit from the tray menu: really exit, whatever close-to-tray says
+    Quit,
 }
 
 pub struct Opts {
     pub headless: bool,
     /// start minimized to the taskbar (the "start with Windows" launch)
     pub minimized: bool,
+    /// the tray icon is on: a minimized start stays hidden in the tray instead
+    pub tray: bool,
 }
 
 type Builder = Box<dyn FnOnce(&egui::Context, &Window, EventLoopProxy<UserEvent>) -> App>;
@@ -34,6 +38,7 @@ struct Runner {
     vp: ViewportBuilder,
     headless: bool,
     minimized: bool,
+    tray: bool,
     ctx: egui::Context,
     proxy: EventLoopProxy<UserEvent>,
     window: Option<Rc<Window>>,
@@ -61,6 +66,7 @@ pub fn run(vp: ViewportBuilder, opts: Opts, builder: Builder) {
         vp,
         headless: opts.headless,
         minimized: opts.minimized,
+        tray: opts.tray,
         ctx,
         proxy,
         window: None,
@@ -76,6 +82,7 @@ pub fn run(vp: ViewportBuilder, opts: Opts, builder: Builder) {
     if let Some(app) = r.app.as_mut() {
         app.on_exit();
     }
+    crate::sys::tray::shutdown();
 }
 
 impl Runner {
@@ -88,6 +95,20 @@ impl Runner {
         w.focus_window();
         crate::sys::force_foreground();
         self.wake();
+    }
+
+    /// The X button, Alt+F4 or the taskbar's Close: hide to the tray when that's on, else quit.
+    fn close(&mut self, el: &ActiveEventLoop) {
+        let (Some(w), Some(app)) = (self.window.clone(), self.app.as_mut()) else {
+            el.exit();
+            return;
+        };
+        if !self.headless && app.closes_to_tray() {
+            w.set_visible(false);
+            app.on_hide();
+        } else {
+            el.exit();
+        }
     }
 
     fn paint(&mut self, el: &ActiveEventLoop) {
@@ -122,9 +143,13 @@ impl Runner {
             }
         }
         if !self.shown && !self.headless {
-            window.set_visible(true);
-            if self.minimized {
-                window.set_minimized(true);
+            if self.minimized && self.tray {
+                // start with Windows + tray icon: stay out of the taskbar until the icon (or Ctrl+Alt+T) opens it
+            } else {
+                window.set_visible(true);
+                if self.minimized {
+                    window.set_minimized(true);
+                }
             }
             self.shown = true;
             crate::log("window shown");
@@ -148,7 +173,7 @@ impl Runner {
         let quit = self.app.as_mut().map_or(false, |a| std::mem::take(&mut a.quit_requested));
         self.info.events.clear();
         if close || quit {
-            el.exit();
+            self.close(el);
             return;
         }
         let ms = t0.elapsed().as_secs_f32() * 1000.0;
@@ -206,6 +231,7 @@ impl ApplicationHandler<UserEvent> for Runner {
                 }
             }
             UserEvent::Show => self.show(),
+            UserEvent::Quit => _el.exit(),
             UserEvent::Hotkey(id) => {
                 if id == crate::sys::hotkeys::SHOW {
                     self.show();
@@ -224,7 +250,7 @@ impl ApplicationHandler<UserEvent> for Runner {
         };
         match &event {
             WindowEvent::CloseRequested => {
-                el.exit();
+                self.close(el);
                 return;
             }
             WindowEvent::RedrawRequested => {

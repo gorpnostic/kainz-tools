@@ -2,6 +2,7 @@
 
 pub mod alarm;
 pub mod hotkeys;
+pub mod tray;
 pub mod jobs;
 pub mod picker;
 pub mod reg;
