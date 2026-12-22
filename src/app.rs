@@ -13,6 +13,7 @@ pub enum Page {
     Clock,
     Color,
     Timer,
+    Alarms,
     Stopwatch,
     Calc,
     Graph,
@@ -37,8 +38,8 @@ impl Page {
     pub fn hideable(self) -> bool {
         !matches!(self, Page::Home | Page::Settings)
     }
-    pub const NAV: [Page; 21] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Find, Page::Clipboard, Page::Auth, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
-    pub const TOOLS: [Page; 18] = [Page::Calendar, Page::Find, Page::Clipboard, Page::Auth, Page::Color, Page::Timer, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
+    pub const NAV: [Page; 22] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Find, Page::Clipboard, Page::Auth, Page::Color, Page::Timer, Page::Alarms, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
+    pub const TOOLS: [Page; 19] = [Page::Calendar, Page::Find, Page::Clipboard, Page::Auth, Page::Color, Page::Timer, Page::Alarms, Page::Stopwatch, Page::Calc, Page::Graph, Page::Compress, Page::Convert, Page::Disk, Page::Apps, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Toolbox];
     pub fn title(self) -> &'static str {
         match self {
             Page::Home => "Home",
@@ -46,6 +47,7 @@ impl Page {
             Page::Clock => "Time",
             Page::Color => "Color",
             Page::Timer => "Timers",
+            Page::Alarms => "Alarms",
             Page::Stopwatch => "Stopwatch",
             Page::Calc => "Calculator",
             Page::Graph => "Graphing",
@@ -71,7 +73,8 @@ impl Page {
             Page::Weather => "Now, hourly and 10 days, anywhere",
             Page::Clock => "Your time and clocks around the world",
             Page::Color => "Picker, palettes, gradients, contrast checks",
-            Page::Timer => "Several countdowns at once, with a chime",
+            Page::Timer => "Several countdowns at once, any sound",
+            Page::Alarms => "Wake-ups, weekly and yearly alarms, any sound",
             Page::Stopwatch => "Laps with best and worst split",
             Page::Calc => "Type or click, history, hex and binary",
             Page::Graph => "Plot functions, trace, find roots",
@@ -97,6 +100,7 @@ impl Page {
             Page::Weather => "forecast rain temperature sun wind city",
             Page::Clock => "clock world time zone timezone offset utc city",
             Page::Timer => "countdown alarm pomodoro",
+            Page::Alarms => "alarm clock wake up morning reminder daily weekly monthly yearly birthday snooze ring ringtone sound",
             Page::Stopwatch => "lap split time",
             Page::Calc => "math calc maths",
             Page::Graph => "plot function chart graphing calculator",
@@ -124,6 +128,7 @@ impl Page {
             Page::Clock => "\u{E909}",
             Page::Color => glyph::EYEDROPPER,
             Page::Timer => glyph::CLOCK,
+            Page::Alarms => ui::alarms::GLYPH,
             Page::Stopwatch => glyph::STOPWATCH,
             Page::Calc => glyph::CALC,
             Page::Graph => glyph::CHART,
@@ -150,6 +155,7 @@ impl Page {
             Page::Weather => Color32::from_rgb(0x4F, 0xB3, 0xF6),
             Page::Clock => Color32::from_rgb(0x7A, 0x9B, 0xFF),
             Page::Timer => Color32::from_rgb(0xF2, 0xA3, 0x3A),
+            Page::Alarms => Color32::from_rgb(0xF0, 0x6E, 0x5A),
             Page::Stopwatch => Color32::from_rgb(0x4C, 0xC2, 0xA0),
             Page::Calc => Color32::from_rgb(0x5B, 0x9B, 0xF5),
             Page::Graph => Color32::from_rgb(0x9C, 0x7B, 0xF2),
@@ -180,6 +186,7 @@ impl Page {
             Page::Clock => "time",
             Page::Color => "color",
             Page::Timer => "timer",
+            Page::Alarms => "alarms",
             Page::Stopwatch => "stopwatch",
             Page::Calc => "calc",
             Page::Graph => "graph",
@@ -290,6 +297,7 @@ pub struct Saved {
     pub input: ui::input::Saved,
     pub calendar: ui::calendar::Saved,
     pub auth: ui::auth::Saved,
+    pub alarms: ui::alarms::Saved,
     pub clipboard: ui::clipboard::Saved,
     pub disk: ui::disk::Saved,
     pub speed: ui::speed::Saved,
@@ -339,6 +347,7 @@ impl Default for Saved {
             input: Default::default(),
             calendar: Default::default(),
             auth: Default::default(),
+            alarms: Default::default(),
             clipboard: Default::default(),
             disk: Default::default(),
             speed: Default::default(),
@@ -432,6 +441,8 @@ pub struct App {
     pub speed: ui::speed::State,
     pub apps: ui::apps::State,
     pub auth: ui::auth::State,
+    pub alarms: ui::alarms::State,
+    pub sound_popup: Option<ui::sounds::Popup>,
     pub dash: ui::dash::State,
     /// custom themes in the themes folder
     pub themes: Vec<ui::themes::Entry>,
@@ -490,6 +501,8 @@ impl App {
             disk: Default::default(),
             speed: Default::default(),
             apps: Default::default(),
+            alarms: Default::default(),
+            sound_popup: None,
             auth: Default::default(),
             dash: Default::default(),
             themes: ui::themes::load_all(),
@@ -520,6 +533,7 @@ impl App {
                 Page::Speed => ui::speed::demo(&mut app, t),
                 Page::Apps => ui::apps::demo(&mut app, t),
                 Page::Auth => ui::auth::demo(&mut app, t),
+                Page::Alarms => ui::alarms::demo(&mut app, t),
                 Page::Calc => {
                     app.s.calc.sci = t == 1;
                     if t == 1 {
@@ -692,6 +706,9 @@ impl App {
         if id == crate::sys::hotkeys::RULER {
             self.ruler();
         }
+        if id == crate::sys::hotkeys::STOP_ALARM {
+            ui::alarms::dismiss_all(self);
+        }
     }
 
     /// Open (or close) the screen ruler.
@@ -776,6 +793,8 @@ impl App {
         // background work every frame: picker results, timer alarms
         ui::color::pump(self);
         ui::timer::tick(self);
+        ui::alarms::tick(self);
+        ui::dash::actions::pump(self);
         ui::weather::pump(self);
         ui::clock::pump(self);
         ui::clipboard::pump(self);
@@ -879,6 +898,7 @@ impl App {
             Page::Clock => ui::clock::show(self, &mut cui, content),
             Page::Color => ui::color::show(self, &mut cui, content),
             Page::Timer => ui::timer::show(self, &mut cui, content),
+            Page::Alarms => ui::alarms::show(self, &mut cui, content),
             Page::Stopwatch => ui::stopwatch::show(self, &mut cui, content),
             Page::Calc => ui::calc::show(self, &mut cui, content),
             Page::Graph => ui::graph::show(self, &mut cui, content),
@@ -901,6 +921,8 @@ impl App {
         self.title_bar(root, title);
 
         // ---- overlays
+        ui::alarms::banner(self, &ctx, full);
+        ui::sounds::show(self, &ctx);
         self.menu_pick = None;
         if let Some(mut menu) = self.menu.take() {
             let (picked, close) = w::show_menu(&ctx, &p, &mut menu);
@@ -926,7 +948,7 @@ impl App {
         use std::time::Duration;
         let watch_running = self.s.watch.running();
         let timers_running = self.s.timers.iter().any(|t| t.running());
-        let busy = self.compress.busy() || self.toolbox.busy() || self.weather.busy() || self.clock.busy() || self.calendar.busy() || (self.page == Page::Disk && self.disk.busy()) || (self.page == Page::Find && self.find.busy()) || self.speed.busy() || self.speed.moving() || ui::apps::busy() || crate::sys::picker::active();
+        let busy = self.compress.busy() || self.toolbox.busy() || self.weather.busy() || self.clock.busy() || self.calendar.busy() || (self.page == Page::Disk && self.disk.busy()) || (self.page == Page::Find && self.find.busy()) || self.speed.busy() || self.speed.moving() || ui::apps::busy() || crate::sys::picker::active() || ui::dash::actions::running();
         let ms = match self.page {
             _ if self.mini && watch_running => 50,
             _ if self.mini && timers_running => 250,
@@ -937,6 +959,8 @@ impl App {
             Page::Apps if crate::sys::apps::working() => 33, // the install progress bars
             Page::Auth if !self.auth_empty() => 100, // the countdown rings
             Page::Timer if timers_running => 50,
+            _ if ui::alarms::ringing(self) => 50, // the banner's pulse
+            Page::Alarms => 15_000,
             Page::Home if watch_running => 100,
             _ if busy => 100,
             Page::Home if timers_running => 250,
@@ -1189,6 +1213,7 @@ impl App {
                 let next = self.s.timers.iter().filter(|t| t.running()).map(|t| t.left_ms(now)).min()?;
                 Some(ui::timer::fmt_short(next))
             }
+            Page::Alarms if ui::alarms::ringing(self) => Some("Ringing".into()),
             Page::Stopwatch if self.s.watch.running() => Some(ui::stopwatch::fmt_short(self.s.watch.elapsed(now))),
             _ => None,
         }

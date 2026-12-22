@@ -295,6 +295,13 @@ pub fn text_box(
     text_box_ex(ui, p, rect, id, text, hint, leading_glyph, false)
 }
 
+/// `text_box` in its own child Ui, so it doesn't move the parent's layout cursor (for boxes inside a row that was
+/// already allocated, like in dialogs that stack rows).
+pub fn text_box_at(ui: &mut Ui, p: &Palette, rect: Rect, id: Id, text: &mut String, hint: &str) -> Response {
+    let mut cu = ui.new_child(egui::UiBuilder::new().max_rect(rect.expand(2.0)));
+    text_box(&mut cu, p, rect, id, text, hint, None)
+}
+
 /// A text box that shows dots instead of what's typed (API keys, secrets).
 pub fn secret_box(ui: &mut Ui, p: &Palette, rect: Rect, id: Id, text: &mut String, hint: &str) -> Response {
     text_box_ex(ui, p, rect, id, text, hint, None, true)
@@ -582,7 +589,7 @@ fn menu_panel(
     if pos.y + size.y > screen.bottom() - 4.0 {
         pos.y = (screen.bottom() - 4.0 - size.y).max(screen.top());
     }
-    let area = egui::Area::new(id).fade_in(false).order(egui::Order::Foreground).fixed_pos(pos).show(ctx, |ui| {
+    let area = egui::Area::new(id).fade_in(false).order(egui::Order::Debug).fixed_pos(pos).show(ctx, |ui| {
         let sz = menu_size(ui, items);
         ui.ctx().memory_mut(|m| m.data.insert_temp(id.with("size"), sz));
         let (rect, _) = ui.allocate_exact_size(sz, Sense::hover());

@@ -20,6 +20,8 @@ pub struct Timer {
     pub left_ms: i64,
     pub ringing: bool,
     pub rang_at: i64,
+    /// sound id (sys::sounds); empty = the default from Settings
+    pub sound: String,
 }
 
 impl Timer {
@@ -56,11 +58,13 @@ pub struct State {
     pub m: f32,
     pub s: f32,
     pub name: String,
+    /// the sound for the next timer started from the panel
+    pub sound: String,
 }
 
 impl Default for State {
     fn default() -> Self {
-        State { h: 0.0, m: 5.0, s: 0.0, name: String::new() }
+        State { h: 0.0, m: 5.0, s: 0.0, name: String::new(), sound: String::new() }
     }
 }
 
@@ -109,8 +113,7 @@ pub fn tick(app: &mut App) {
     for d in done {
         app.toast(format!("Time's up: {d}"));
     }
-    let deadlines: Vec<i64> = app.s.timers.iter().filter(|t| t.running()).filter_map(|t| t.end_ms).filter(|e| *e > now).collect();
-    crate::sys::alarm::set(deadlines, app.s.volume);
+    // the deadlines go to the alarm thread from alarms::tick, with the alarms
 }
 
 pub fn add(app: &mut App, name: &str, ms: i64, start: bool) {
@@ -154,13 +157,19 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     // name + start
     let nx = x + 24.0;
     let nw = (top.right() - 20.0 - nx).clamp(120.0, 260.0);
-    let nr = Rect::from_min_size(pos2(nx, y + 6.0), vec2(nw, 32.0));
+    let nr = Rect::from_min_size(pos2(nx, y + 6.0), vec2(nw - 40.0, 32.0));
     w::text_box(ui, &p, nr, Id::new("tname"), &mut app.timer.name, "Name (optional)", None);
+    let sb = Rect::from_min_size(pos2(nr.right() + 8.0, y + 6.0), vec2(32.0, 32.0));
+    let sname = if app.timer.sound.is_empty() { format!("Sound: default ({})", crate::sys::sounds::name(&app.s.alarms.sound)) } else { format!("Sound: {}", crate::sys::sounds::name(&app.timer.sound)) };
+    if sound_button(ui, &p, sb, Id::new("tsound"), !app.timer.sound.is_empty(), &sname) {
+        super::sounds::open(app, sb.left_bottom() + vec2(0.0, 4.0), super::sounds::Target::TimerDraft, "", true);
+    }
     let total = ((app.timer.h * 3600.0 + app.timer.m * 60.0 + app.timer.s) * 1000.0) as i64;
     let sr = Rect::from_min_size(pos2(nx, y + 50.0), vec2(nw, 32.0));
     if cards::icon_text_button(ui, &p, sr, Id::new("tstart"), glyph::PLAY, "Start", true) && total > 0 {
         let name = app.timer.name.trim().to_string();
         add(app, &name, total, true);
+        app.s.timers[0].sound = app.timer.sound.clone();
         app.timer.name.clear();
     }
     // presets, wrapping on the right
@@ -186,6 +195,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
             if resp.clicked() {
                 let name = if label.starts_with("Focus") { "Focus".to_string() } else { String::new() };
                 add(app, &name, secs * 1000, true);
+                app.s.timers[0].sound = app.timer.sound.clone();
             }
             cx += cw + 8.0;
         }
@@ -207,22 +217,42 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     let ch = 300.0;
     let rows = app.s.timers.len().div_ceil(cols);
     let mut remove = None;
+    let mut sound_at = None;
     egui::ScrollArea::vertical().id_salt("timers").auto_shrink([false, false]).show(&mut gui, |ui| {
         let (area, _) = ui.allocate_exact_size(vec2(grid.width(), rows as f32 * (ch + 16.0)), Sense::hover());
         for (i, t) in app.s.timers.iter_mut().enumerate() {
             let r = Rect::from_min_size(pos2(area.left() + (i % cols) as f32 * (cw + 16.0), area.top() + (i / cols) as f32 * (ch + 16.0)), vec2(cw, ch));
-            if timer_card(ui, &app.pal, r, t, now, app.now, hue) {
-                remove = Some(i);
+            match timer_card(ui, &app.pal, r, t, now, app.now, hue) {
+                CardAct::Remove => remove = Some(i),
+                CardAct::Sound(pos) => sound_at = Some((t.id, pos)),
+                CardAct::None => {}
             }
         }
     });
     if let Some(i) = remove {
         app.s.timers.remove(i);
     }
+    if let Some((id, pos)) = sound_at {
+        super::sounds::open(app, pos, super::sounds::Target::Timer(id), "", true);
+    }
+}
+
+enum CardAct {
+    None,
+    Remove,
+    Sound(egui::Pos2),
+}
+
+/// A 32 px button with a music note; lit when a sound other than the default is picked.
+fn sound_button(ui: &mut Ui, p: &crate::theme::Palette, r: Rect, id: Id, custom: bool, tip: &str) -> bool {
+    let resp = ui.interact(r, id, Sense::click());
+    w::paint_button(ui, p, r, &resp, "", false, true);
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, super::alarms::MUSIC, icon(14.0), if custom { p.accent } else { p.text2 });
+    resp.on_hover_text(tip).clicked()
 }
 
 /// HH/MM/SS spinner: chevrons, wheel, drag.
-fn spinner(ui: &mut Ui, p: &crate::theme::Palette, r: Rect, id: Id, v: &mut f32, max: f32, label: &str) {
+pub(crate) fn spinner(ui: &mut Ui, p: &crate::theme::Palette, r: Rect, id: Id, v: &mut f32, max: f32, label: &str) {
     let resp = ui.interact(r, id, Sense::click_and_drag());
     if resp.hovered() {
         ui.painter().rect_filled(r, w::r(6), p.hover.gamma_multiply(0.6));
@@ -261,8 +291,8 @@ fn spinner(ui: &mut Ui, p: &crate::theme::Palette, r: Rect, id: Id, v: &mut f32,
     ui.painter().text(pos2(r.center().x, r.center().y + 22.0), Align2::CENTER_CENTER, label, font(11.0), p.text3);
 }
 
-/// One timer card. Returns true if deleted.
-fn timer_card(ui: &mut Ui, p: &crate::theme::Palette, r: Rect, t: &mut Timer, now: i64, anim: f64, hue: Color32) -> bool {
+/// One timer card.
+fn timer_card(ui: &mut Ui, p: &crate::theme::Palette, r: Rect, t: &mut Timer, now: i64, anim: f64, hue: Color32) -> CardAct {
     let id = Id::new("timer").with(t.id);
     panel(ui, p, r);
     let painter = ui.painter().clone();
@@ -273,6 +303,14 @@ fn timer_card(ui: &mut Ui, p: &crate::theme::Palette, r: Rect, t: &mut Timer, no
     painter.text(pos2(r.left() + 18.0, r.top() + 22.0), Align2::LEFT_CENTER, &title, semi(14.0), p.text);
     let del = Rect::from_center_size(pos2(r.right() - 22.0, r.top() + 22.0), vec2(30.0, 30.0));
     let deleted = cards::tool_button(ui, p, del, id.with("del"), glyph::DISMISS, "Remove");
+    let sb = Rect::from_center_size(pos2(r.right() - 54.0, r.top() + 22.0), vec2(30.0, 30.0));
+    let stip = if t.sound.is_empty() { "Sound: default".to_string() } else { format!("Sound: {}", crate::sys::sounds::name(&t.sound)) };
+    let sresp = w::icon_button(ui, p, sb, id.with("snd"), super::alarms::MUSIC, 13.0);
+    if !t.sound.is_empty() {
+        ui.painter().circle_filled(sb.right_top() + vec2(-6.0, 6.0), 3.0, p.accent);
+    }
+    let sound_click = sresp.clicked();
+    sresp.on_hover_text(stip);
 
     // ring
     let c = pos2(r.center().x, r.top() + 136.0);
@@ -357,7 +395,13 @@ fn timer_card(ui: &mut Ui, p: &crate::theme::Palette, r: Rect, t: &mut Timer, no
         }
     }
     let _ = Stroke::NONE;
-    deleted
+    if deleted {
+        CardAct::Remove
+    } else if sound_click {
+        CardAct::Sound(sb.left_bottom() + vec2(0.0, 4.0))
+    } else {
+        CardAct::None
+    }
 }
 
 /// Local hour/minute for a unix-ms time.

@@ -97,16 +97,31 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
             crate::sys::picker::COPY_ON_PICK.store(app.s.copy_on_pick, std::sync::atomic::Ordering::Relaxed);
         }
 
-        section(ui, &p, "Timers", false);
-        let r = card(ui, &p, wd, glyph::BELL, "Chime volume", "Plays when a timer finishes, even when minimized", w::r(4));
+        section(ui, &p, "Timers and alarms", false);
+        let r = card(ui, &p, wd, super::alarms::MUSIC, "Sound", "Timers, alarms and reminders use it unless they pick their own", w::r(4));
+        let label = crate::sys::sounds::name(&app.s.alarms.sound);
+        let br = egui::Rect::from_min_size(egui::pos2(r.right() - 24.0 - 200.0, r.center().y - 16.0), egui::vec2(200.0, 32.0));
+        if w::combo_box(ui, &p, br, egui::Id::new("snd-default"), &label, true).clicked() {
+            super::sounds::open(app, br.left_bottom() + egui::vec2(0.0, 4.0), super::sounds::Target::Default, "", false);
+        }
+        ui.add_space(4.0);
+        let r = card(ui, &p, wd, "\u{E767}", "Volume", "Plays even when KainzTools is minimized or in the tray", w::r(4));
         let mut v = app.s.volume * 100.0;
         let br = egui::Rect::from_min_size(egui::pos2(r.right() - 24.0 - 150.0 - 108.0, r.center().y - 16.0), egui::vec2(96.0, 32.0));
         if cards::button_at(ui, &p, br, egui::Id::new("chime-test"), "Test", false, true) {
-            crate::sys::chime(app.s.volume, 1);
+            super::sounds::preview(app, "");
         }
         let sr = egui::Rect::from_min_size(egui::pos2(r.right() - 24.0 - 150.0, r.center().y - 16.0), egui::vec2(150.0, 32.0));
         if w::stepper(ui, &p, sr, egui::Id::new("vol"), &mut v, 10.0, 0.0, 100.0, "%") {
             app.s.volume = v / 100.0;
+        }
+        ui.add_space(4.0);
+        let r = card(ui, &p, wd, super::alarms::GLYPH, "Alarms ring for", "Then they stop by themselves. Snooze or stop one from the banner; the tray menu can stop it too", w::r(4));
+        let cur = app.s.alarms.ring_for;
+        let items = [1u32, 2, 5, 10, 15, 30].iter().map(|m| MenuItem::check(w::sid(format!("ringfor:{m}")), format!("{m} min"), *m == cur)).collect();
+        cards::combo(app, ui, r, "ringfor", &format!("{cur} min"), items);
+        if let Some(pick) = app.take_pick("ringfor:") {
+            app.s.alarms.ring_for = pick["ringfor:".len()..].parse().unwrap_or(5);
         }
 
         section(ui, &p, "About", false);

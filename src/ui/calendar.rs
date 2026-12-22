@@ -28,6 +28,8 @@ pub struct Event {
     pub yearly: bool,
     /// 0 = made here; calsync::GOOGLE / CALCOM = synced, read-only
     pub source: u8,
+    /// rings as an alarm this many minutes before (all-day events count from 9:00); None = no reminder
+    pub remind: Option<i32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -299,7 +301,7 @@ pub fn pump(app: &mut App) {
     let g = calsync::GEN.load(std::sync::atomic::Ordering::Relaxed);
     if g != app.calendar.sync_gen {
         app.calendar.sync_gen = g;
-        app.calendar.synced = calsync::events().into_iter().enumerate().map(|(i, e)| Event { id: u64::MAX - i as u64, ymd: e.ymd, title: e.title, time: e.time, color: if e.source == calsync::GOOGLE { 0 } else { 4 }, yearly: false, source: e.source }).collect();
+        app.calendar.synced = calsync::events().into_iter().enumerate().map(|(i, e)| Event { id: u64::MAX - i as u64, ymd: e.ymd, title: e.title, time: e.time, color: if e.source == calsync::GOOGLE { 0 } else { 4 }, yearly: false, source: e.source, remind: None }).collect();
     }
 }
 
@@ -662,9 +664,13 @@ fn day_panel(app: &mut App, ui: &mut Ui, p: &Palette, r: Rect, now: NaiveDate) {
         clip.text(pos2(x + 16.0, y + 9.0), Align2::LEFT_CENTER, h, font(13.0), p.text);
         y += 24.0;
     }
-    let evs: Vec<(u64, String, String, Color32, bool, u8)> = events_on(app, sel).into_iter().map(|e| (e.id, e.title.clone(), e.time.clone(), COLORS[e.color as usize % COLORS.len()], e.yearly, e.source)).collect();
+    let evs: Vec<(u64, String, String, Color32, bool, u8, Option<String>)> = events_on(app, sel)
+        .into_iter()
+        .map(|e| (e.id, e.title.clone(), e.time.clone(), COLORS[e.color as usize % COLORS.len()], e.yearly, e.source, e.remind.map(|m| super::alarms::remind_label(e, m))))
+        .collect();
     let mut remove = None;
-    for (id, t, time, c, yearly, source) in &evs {
+    let mut bell = None;
+    for (id, t, time, c, yearly, source, remind) in &evs {
         let row = Rect::from_min_size(pos2(x - 6.0, y), vec2(r.width() - 28.0, 40.0));
         let resp = ui.interact(row, Id::new("calev").with(id), Sense::hover());
         ui.painter().rect_filled(row, w::r(6), if resp.hovered() { p.hover } else { c.gamma_multiply(if p.dark { 0.14 } else { 0.12 }) });
@@ -680,17 +686,64 @@ fn day_panel(app: &mut App, ui: &mut Ui, p: &Palette, r: Rect, now: NaiveDate) {
         if *source != 0 {
             when = format!("{when}  \u{00B7}  {}", source_name(*source));
         }
+        if let Some(rm) = remind {
+            when = format!("{when}  \u{00B7}  rings {}", rm.to_lowercase());
+        }
+        let clip = ui.painter().with_clip_rect(Rect::from_min_max(row.min, pos2(row.right() - if *source == 0 { 40.0 } else { 10.0 }, row.bottom())));
         clip.text(pos2(row.left() + 14.0, row.top() + 29.0), Align2::LEFT_CENTER, when, font(11.0), p.text2);
-        if resp.hovered() && *source == 0 {
-            let db = Rect::from_min_size(pos2(row.right() - 34.0, row.top() + 6.0), vec2(28.0, 28.0));
-            if cards::tool_button(ui, p, db, Id::new("calevdel").with(id), glyph::DELETE, "Delete") {
-                remove = Some(*id);
+        if *source == 0 {
+            // the bell: always there (lit when the event rings), so reminders are easy to find
+            let bb = Rect::from_min_size(pos2(row.right() - 34.0, row.top() + 6.0), vec2(28.0, 28.0));
+            let bresp = w::icon_button(ui, p, bb, Id::new("calevbell").with(id), glyph::BELL, 13.0);
+            if remind.is_some() {
+                ui.painter().text(bb.center(), Align2::CENTER_CENTER, glyph::BELL, crate::theme::icon(13.0), super::alarms::hue_pub());
+            }
+            if bresp.clicked() {
+                bell = Some((*id, bb.left_bottom() + vec2(0.0, 4.0), time.is_empty(), remind.is_some()));
+            }
+            bresp.on_hover_text(if remind.is_some() { "Change the reminder" } else { "Ring as an alarm" });
+            if resp.hovered() {
+                let db = Rect::from_min_size(pos2(row.right() - 64.0, row.top() + 6.0), vec2(28.0, 28.0));
+                if cards::tool_button(ui, p, db, Id::new("calevdel").with(id), glyph::DELETE, "Delete") {
+                    remove = Some(*id);
+                }
             }
         }
         y += 46.0;
     }
     if let Some(id) = remove {
         app.s.calendar.events.retain(|e| e.id != id);
+    }
+    if let Some((id, pos, all_day, has)) = bell {
+        let mut items = vec![w::menu_caption("Ring as an alarm")];
+        for (m, timed, allday) in super::alarms::REMIND {
+            items.push(w::MenuItem::act(w::sid(format!("calrem:{id}:{m}")), if all_day { allday } else { timed }, ""));
+        }
+        if has {
+            items.push(w::MenuItem::Sep);
+            items.push(w::MenuItem::act(w::sid(format!("calrem:{id}:off")), "No reminder", glyph::DISMISS));
+        }
+        app.open_menu(ui.ctx(), pos, items);
+    }
+    if let Some(pick) = app.take_pick("calrem:") {
+        let mut it = pick["calrem:".len()..].split(':');
+        let id: u64 = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let m: Option<i32> = it.next().and_then(|s| s.parse().ok());
+        if let Some(e) = app.s.calendar.events.iter_mut().find(|e| e.id == id) {
+            e.remind = m;
+            let msg = match m {
+                Some(m) => {
+                    let label = super::alarms::remind_label(e, m);
+                    let e2 = e.clone();
+                    match super::alarms::event_fire(&e2, crate::sys::now_ms()) {
+                        Some(f) => format!("Rings {} ({})", label.to_lowercase(), super::alarms::until(f, crate::sys::now_ms())),
+                        None => "That's already passed, so it won't ring".to_string(),
+                    }
+                }
+                None => "Reminder off".to_string(),
+            };
+            app.toast(msg);
+        }
     }
     if hols.is_empty() && evs.is_empty() {
         ui.painter().text(pos2(x, y + 8.0), Align2::LEFT_CENTER, "Nothing planned", font(13.0), p.text3);
@@ -734,7 +787,7 @@ fn day_panel(app: &mut App, ui: &mut Ui, p: &Palette, r: Rect, now: NaiveDate) {
         let id = app.s.calendar.next_id.max(1);
         app.s.calendar.next_id = id + 1;
         let time = if app.calendar.time.trim().is_empty() { String::new() } else { tidy_time(&app.calendar.time) };
-        app.s.calendar.events.push(Event { id, ymd: ymd(sel), title: app.calendar.title.trim().to_string(), time, color: app.calendar.color, yearly: app.calendar.yearly, source: 0 });
+        app.s.calendar.events.push(Event { id, ymd: ymd(sel), title: app.calendar.title.trim().to_string(), time, color: app.calendar.color, yearly: app.calendar.yearly, source: 0, remind: None });
         app.calendar.title.clear();
         app.calendar.time.clear();
         app.calendar.yearly = false;
@@ -780,7 +833,7 @@ fn day_panel(app: &mut App, ui: &mut Ui, p: &Palette, r: Rect, now: NaiveDate) {
 pub fn demo(app: &mut App) {
     let now = today();
     let at = |n: i64| ymd(now + Duration::days(n));
-    let ev = |id, ymd, t: &str, time: &str, color, yearly| Event { id, ymd, title: t.into(), time: time.into(), color, yearly, source: 0 };
+    let ev = |id, ymd, t: &str, time: &str, color, yearly| Event { id, ymd, title: t.into(), time: time.into(), color, yearly, source: 0, remind: None };
     app.s.calendar.events = vec![
         ev(1, at(0), "Ship KainzTools", "", 0, false),
         ev(2, at(0), "Apex with the boys", "21:00", 4, false),

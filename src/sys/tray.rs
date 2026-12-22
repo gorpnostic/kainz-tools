@@ -15,6 +15,8 @@ pub const OPEN: u32 = 1;
 pub const PICK: u32 = 2;
 pub const RULER: u32 = 3;
 pub const QUIT: u32 = 4;
+/// stop the alarm that's ringing (only in the menu while one rings)
+pub const STOP_ALARM: u32 = 5;
 
 const WM_TRAY: u32 = WM_APP + 10;
 const WM_SET: u32 = WM_APP + 11;
@@ -28,6 +30,24 @@ static HOST: AtomicIsize = AtomicIsize::new(0);
 static SHOWN: AtomicBool = AtomicBool::new(false);
 static WANTED: AtomicBool = AtomicBool::new(false);
 static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
+static RINGING: AtomicBool = AtomicBool::new(false);
+/// the next note to show (alarm / reminder), title + text
+static NOTE: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
+/// An alarm is ringing: the menu gets "Stop the alarm" on top.
+pub fn set_ringing(on: bool) {
+    RINGING.store(on, Ordering::Relaxed);
+}
+
+/// A notification from the tray icon (an alarm went off). Clicking it opens KainzTools.
+pub fn note(title: &str, text: &str) {
+    *NOTE.lock().unwrap() = Some((title.to_string(), text.to_string()));
+    if let Some(h) = host() {
+        unsafe {
+            let _ = PostMessageW(Some(h), WM_HINT, WPARAM(1), LPARAM(0));
+        }
+    }
+}
 
 /// Is the icon in the tray right now?
 pub fn shown() -> bool {
@@ -145,15 +165,25 @@ unsafe fn remove(hwnd: HWND) {
     SHOWN.store(false, Ordering::Relaxed);
 }
 
-unsafe fn balloon(hwnd: HWND) {
+unsafe fn balloon(hwnd: HWND, alarm: bool) {
     if !SHOWN.load(Ordering::Relaxed) {
         return;
     }
     let mut d = data(hwnd);
     d.uFlags = NIF_INFO;
-    d.szInfoTitle = wide("KainzTools is still running");
-    d.szInfo = wide("Hotkeys and timers keep working. Click the tray icon to open it, right-click to quit.");
-    d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME;
+    match NOTE.lock().unwrap().take().filter(|_| alarm) {
+        Some((title, text)) => {
+            d.szInfoTitle = wide(&title);
+            d.szInfo = wide(&text);
+        }
+        None if alarm => return,
+        None => {
+            d.szInfoTitle = wide("KainzTools is still running");
+            d.szInfo = wide("Hotkeys and timers keep working. Click the tray icon to open it, right-click to quit.");
+        }
+    }
+    // our own sound is already playing; quiet hours (Focus assist) are respected for the first-close note only
+    d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON | NIIF_NOSOUND | if alarm { NOTIFY_ICON_INFOTIP_FLAGS(0) } else { NIIF_RESPECT_QUIET_TIME };
     d.hBalloonIcon = icon();
     let _ = Shell_NotifyIconW(NIM_MODIFY, &d);
 }
@@ -177,6 +207,10 @@ unsafe fn menu(hwnd: HWND, x: i32, y: i32) {
     let item = |id: u32, text: PCWSTR| {
         let _ = AppendMenuW(m, MF_STRING, id as usize, text);
     };
+    if RINGING.load(Ordering::Relaxed) {
+        item(STOP_ALARM, w!("Stop the alarm"));
+        let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+    }
     item(OPEN, w!("Open KainzTools"));
     let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
     item(PICK, w!("Pick a color\tCtrl+Alt+C"));
@@ -207,7 +241,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             let ev = (lp.0 & 0xFFFF) as u32;
             let (x, y) = ((wp.0 & 0xFFFF) as i16 as i32, ((wp.0 >> 16) & 0xFFFF) as i16 as i32);
             match ev {
-                NIN_SELECT | NIN_KEYSELECT => send(OPEN),
+                NIN_SELECT | NIN_KEYSELECT | NIN_BALLOONUSERCLICK => send(OPEN),
                 WM_CONTEXTMENU => {
                     let mut pt = POINT { x, y };
                     if x == 0 && y == 0 {
@@ -228,7 +262,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             LRESULT(0)
         }
         WM_HINT => {
-            balloon(hwnd);
+            balloon(hwnd, wp.0 == 1);
             LRESULT(0)
         }
         WM_COMMAND => {

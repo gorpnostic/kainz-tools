@@ -1,3 +1,4 @@
+pub mod alarms;
 pub mod apps;
 pub mod auth;
 pub mod calc;
@@ -23,6 +24,7 @@ pub mod mini;
 pub mod graph;
 pub mod home;
 pub mod settings;
+pub mod sounds;
 pub mod setup;
 pub mod stopwatch;
 pub mod timer;

@@ -123,6 +123,7 @@ fn main() {
                         sys::tray::PICK => backend::UserEvent::Hotkey(sys::hotkeys::PICK),
                         sys::tray::RULER => backend::UserEvent::Hotkey(sys::hotkeys::RULER),
                         sys::tray::QUIT => backend::UserEvent::Quit,
+                        sys::tray::STOP_ALARM => backend::UserEvent::Hotkey(sys::hotkeys::STOP_ALARM),
                         _ => return,
                     };
                     let _ = p2.send_event(ev);

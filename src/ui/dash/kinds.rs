@@ -81,6 +81,8 @@ pub static SPECS: &[Spec] = &[
     Spec { id: "disks", name: "Drives", desc: "Free space on every drive", glyph: "\u{EDA2}", cat: 2, hue: Color32::from_rgb(0xEE, 0x8A, 0x4C), size: (6, 4), min: (4, 2), style: 0, opts: &[], extra: None, draw: disks },
     Spec { id: "timers", name: "Timers", desc: "Your countdowns, start one in a click", glyph: glyph::CLOCK, cat: 3, hue: ORANGE, size: (6, 5), min: (4, 3), style: 0,
         opts: &[Opt::Toggle("presets", "Quick-start buttons", true)], extra: None, draw: timers },
+    Spec { id: "alarms", name: "Alarms", desc: "Your next alarms and reminders, switch them on and off", glyph: crate::ui::alarms::GLYPH, cat: 1, hue: Color32::from_rgb(0xF0, 0x6E, 0x5A), size: (6, 5), min: (4, 3), style: 0,
+        opts: &[], extra: None, draw: alarms_w },
     Spec { id: "stopwatch", name: "Stopwatch", desc: "Start, lap, reset", glyph: glyph::STOPWATCH, cat: 3, hue: TEAL, size: (5, 4), min: (4, 3), style: 0, opts: &[], extra: None, draw: stopwatch_w },
     Spec { id: "notes", name: "Notes", desc: "A sticky note you type straight into", glyph: glyph::EDIT, cat: 3, hue: YELLOW, size: (6, 5), min: (3, 2), style: 0,
         opts: &[Opt::Choice("paper", "Paper", &["Card", "Yellow", "Pink", "Blue", "Green", "Purple"], 0), Opt::Choice("size", "Text", &["Small", "Medium", "Large"], 1)], extra: None, draw: notes },
@@ -93,6 +95,8 @@ pub static SPECS: &[Spec] = &[
         opts: &[], extra: None, draw: apps_w },
     Spec { id: "tools", name: "All tools", desc: "Every KainzTools tool with its live state", glyph: glyph::WRENCH, cat: 4, hue: LIME, size: (16, 10), min: (4, 3), style: 3,
         opts: &[Opt::Toggle("live", "Live info", true)], extra: None, draw: tools },
+    Spec { id: "actions", name: "Actions", desc: "Colourful buttons that do several things at once, like phone shortcuts", glyph: "\u{E945}", cat: 4, hue: ORANGE, size: (8, 3), min: (2, 2), style: 3,
+        opts: &[], extra: Some(super::actions::extra), draw: super::actions::draw },
     Spec { id: "color", name: "Color", desc: "Your color, pick from the screen, recent ones", glyph: glyph::EYEDROPPER, cat: 4, hue: PINK, size: (6, 4), min: (3, 3), style: 0, opts: &[], extra: None, draw: color_w },
     Spec { id: "calc", name: "Quick math", desc: "Type a sum, Enter copies the answer", glyph: glyph::CALC, cat: 4, hue: Color32::from_rgb(0x5B, 0x9B, 0xF5), size: (6, 3), min: (4, 2), style: 0, opts: &[], extra: None, draw: calc_w },
     Spec { id: "find", name: "Find files", desc: "Search every file, Enter opens Find", glyph: glyph::SEARCH, cat: 4, hue: YELLOW, size: (8, 2), min: (4, 2), style: 0, opts: &[], extra: None, draw: find_w },
@@ -121,6 +125,9 @@ pub fn make(kind: &str, id: u64) -> Widget {
     }
     if kind == "shortcuts" {
         w.list = default_shortcuts();
+    }
+    if kind == "actions" {
+        w.actions = super::actions::default_actions();
     }
     // pictures float: they can go anywhere, over or behind the cards
     w.free = kind == "image";
@@ -1072,6 +1079,69 @@ fn clipboard_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     if let Some(i) = copy {
         let ok = clipboard::copy_back(&app.clip.items[i]);
         app.toast(if ok { "Copied" } else { "Couldn't copy that" });
+    }
+}
+
+// ---------------------------------------------------------------- alarms
+
+fn alarms_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
+    use crate::ui::alarms;
+    let p = cx.p;
+    let now = crate::sys::now_ms();
+    let right = match alarms::next(app) {
+        Some((t, _)) => alarms::until(t, now),
+        None => String::new(),
+    };
+    let body = head(ui, cx, r, alarms::GLYPH, "Alarms", &right);
+    if app.s.alarms.list.is_empty() {
+        empty_note(ui, cx, body, "Add alarms on the Alarms page");
+        let resp = ui.interact(r, cx.id.with("ae"), if cx.live { Sense::click() } else { Sense::hover() });
+        if cx.live && resp.clicked() {
+            app.set_page(Page::Alarms);
+        }
+        return;
+    }
+    // on ones first, by when they ring; then the off ones
+    let mut list: Vec<alarms::Alarm> = app.s.alarms.list.clone();
+    list.sort_by_key(|a| (!a.on, if a.on { a.next } else { 0 }, a.hour, a.minute));
+    let rh = 46.0;
+    let mut flip = None;
+    let mut open = false;
+    for (i, a) in list.iter().enumerate() {
+        let y = body.top() - 4.0 + i as f32 * rh;
+        if y + rh - 6.0 > body.bottom() + 6.0 {
+            break;
+        }
+        let row = Rect::from_min_size(pos2(body.left() - 6.0, y), vec2(body.width() + 12.0, rh - 4.0));
+        let resp = ui.interact(row, cx.id.with(("al", a.id)), if cx.live { Sense::click() } else { Sense::hover() });
+        if resp.hovered() && cx.live {
+            ui.painter().rect_filled(row, w::r(5), p.hover);
+        }
+        let ink = if a.on { p.text } else { p.text3 };
+        ui.painter().text(pos2(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, alarms::hm(a.hour, a.minute), light(24.0), ink);
+        let tx = row.left() + 82.0;
+        let clip = ui.painter().with_clip_rect(Rect::from_min_max(row.min, pos2(row.right() - 54.0, row.bottom())));
+        clip.text(pos2(tx, row.center().y - 8.0), Align2::LEFT_CENTER, if a.name.is_empty() { "Alarm" } else { &a.name }, semi(13.0), ink);
+        let sub = if a.on && a.next > now { format!("{}  \u{00B7}  {}", alarms::describe(a), alarms::until(a.next, now)) } else { alarms::describe(a) };
+        clip.text(pos2(tx, row.center().y + 9.0), Align2::LEFT_CENTER, sub, font(11.0), p.text3);
+        let tr = Rect::from_min_size(pos2(row.right() - 50.0, row.center().y - 16.0), vec2(44.0, 32.0));
+        let mut on = a.on;
+        if cx.live {
+            w::toggle(ui, p, tr, cx.id.with(("alt", a.id)), &mut on);
+        } else {
+            let mut o = on;
+            w::toggle(ui, p, tr, cx.id.with(("alt", a.id)), &mut o);
+        }
+        if on != a.on {
+            flip = Some((a.id, on));
+        } else if cx.live && resp.clicked() {
+            open = true;
+        }
+    }
+    if let Some((id, on)) = flip {
+        alarms::set_on(app, id, on);
+    } else if open {
+        app.set_page(Page::Alarms);
     }
 }
 

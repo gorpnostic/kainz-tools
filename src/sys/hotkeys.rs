@@ -15,6 +15,8 @@ pub const PICK: i32 = 1;
 pub const SHOW: i32 = 2;
 /// Ctrl+Alt+R: screen ruler
 pub const RULER: i32 = 3;
+/// not a key: the tray menu's "Stop the alarm" arrives this way
+pub const STOP_ALARM: i32 = 100;
 
 const WM_SHOW: u32 = WM_APP + 1;
 const WM_SET: u32 = WM_APP + 2;

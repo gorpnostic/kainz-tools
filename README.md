@@ -2,7 +2,7 @@
 
 A toolbox for Windows in one small window: a dashboard you arrange yourself, weather, world clocks, a
 calendar that can show your Google Calendar or Cal.com bookings, search for every file on the PC, an app
-installer for 130+ apps, clipboard history, a color picker, timers, converters, hardware and network monitors, an internet speed test, a
+installer for 130+ apps, clipboard history, a color picker, timers and alarms, converters, hardware and network monitors, an internet speed test, a
 keyboard and mouse tester, and a screen ruler.
 
 It's one `.exe` (about 12 MB), no installer, no runtime. It draws its own Windows 11 style UI on the CPU,
@@ -41,14 +41,15 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 
 | Tool | What it does |
 |---|---|
-| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, two-factor codes, app updates, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
+| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, two-factor codes, app updates, alarms, action buttons that run your own steps, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
 | **Weather** | Current conditions, hourly and 10-day forecast, feels like, humidity, wind, UV, sun, pressure, visibility; several saved places |
 | **Time** | Your clock and world clocks with time offsets, day/night, and a "plan a time" slider that moves every clock |
 | **Calendar** | Month and year views, week numbers, your country's public holidays, your own events (yearly ones too), days between two dates, and synced Google Calendar / Cal.com events |
 | **Find** | Every file and folder as you type: name, path, size, date, real file icons, filters (documents, pictures, audio, video, archives, apps). Works on its own; uses Everything when it's running |
 | **Clipboard** | Everything you copy (text, images, files) with the app it came from; pin, search, copy again. Skips what password managers mark private |
 | **Color** | Screen color picker with magnifier, every format (HEX, RGB, HSL, OKLCH...), contrast checker, palettes, gradients, exports for CSS / GIMP / Aseprite |
-| **Timers / Stopwatch** | Several countdowns at once with a chime (even minimized), a stopwatch with laps; both keep running across restarts. **Ctrl+M** shrinks the app to a small always-on-top card |
+| **Timers / Stopwatch** | Several countdowns at once, each with its own sound (even minimized), a stopwatch with laps; both keep running across restarts. **Ctrl+M** shrinks the app to a small always-on-top card |
+| **Alarms** | Alarms once, on chosen weekdays, on a date, monthly or yearly, each with its own sound and snooze; calendar events (birthdays...) can ring too. 16 built-in sounds plus your own files |
 | **Calculator / Graphing** | Typed or clicked math with history, a scientific keypad, hex/binary; plot several functions with roots, extremes and intersections |
 | **Compressor** | Zip and unzip, shrink a video to a target size (Discord's 10 MB etc.), convert and resize images |
 | **Converter** | Length, mass, temperature, data, time, speed, area, volume and more |
@@ -68,6 +69,8 @@ add it.
 <p>
 <img src="docs/screenshots/weather.png" width="49%" alt="Weather">
 <img src="docs/screenshots/calendar.png" width="49%" alt="Calendar">
+<img src="docs/screenshots/alarms.png" width="49%" alt="Alarms">
+<img src="docs/screenshots/actions.png" width="49%" alt="Action buttons on the dashboard">
 <img src="docs/screenshots/speed.png" width="49%" alt="Speed test">
 <img src="docs/screenshots/input.png" width="49%" alt="Input test">
 <img src="docs/screenshots/disk.png" width="49%" alt="Disk analyzer">
@@ -181,6 +184,44 @@ key**. Dropping a QR picture or an export file on the page imports it.
   click one to copy it. It has its own hide-codes switch and a filter (e.g. `github` shows only matching
   accounts). Codes are hidden in the Add widget preview.
 
+## Alarms and sounds
+
+**Alarms > Add an alarm** sets a time, a name and how it repeats: **Once**, **Days** (any weekdays, with
+Every day / Weekdays / Weekends shortcuts), a **Date**, **Monthly** (same day each month, the last day in
+short months) or **Yearly**. Each alarm has its own sound and snooze length; right-click a card to edit,
+duplicate or delete it. Once and Date alarms switch themselves off after ringing.
+
+- **Ringing:** a banner at the top of the window with **Snooze** and **Dismiss**, the taskbar button flashes,
+  and a Windows notification pops up. The tray menu gets **Stop the alarm**. Alarms keep ringing while the
+  window is hidden in the tray; they stop by themselves after **Settings > Timers and alarms > Alarms ring
+  for** (5 minutes by default). An alarm missed while KainzTools was closed shows a note when it starts
+  (within 12 hours).
+- **Calendar reminders:** on the Calendar, the bell next to one of your own events picks when it rings: at
+  the time, 5 / 15 minutes, an hour, a day or a week before (all-day events ring at 9:00). Yearly events like
+  birthdays ring every year. They're listed under **Calendar reminders** on the Alarms page.
+- **Sounds:** 16 built in (Gentle: chime, temple bell, marimba, kalimba, harp, music box, sunrise; Bright:
+  steel drum, doorbell, ping, crystal, soft pulse; Loud: digital clock, retro, alert, buzzer), made by code
+  inside the exe and levelled to the same loudness. **Add a sound file...** in any sound list imports your
+  own (wav, mp3, m4a, aac, wma, flac, mp4 audio; up to 40 MB, the first 2 minutes are used) into the
+  data folder's `sounds\`. Pick the default in **Settings > Timers and alarms > Sound**, and override it per
+  alarm, per timer (the note button on a timer card) or for the next timer (the note button by the name
+  box). Click a sound to hear it; the volume setting applies to all of them.
+- **Widget:** Home > Customize > Add widget > Time > **Alarms** lists the next alarms with on/off switches.
+
+## Action buttons
+
+The **Actions** widget (Home > Customize > Add widget > Tools) is a grid of buttons that each run a list
+of steps, like Shortcuts on an iPhone. Steps: open a file, folder or app; open a website (or any link, such
+as `steam://` or `discord://`); run a command (hidden, or in a console window); open a KainzTools tool;
+start a timer; copy text; a media key (play/pause, next, previous, mute, volume); play a sound; wait; lock
+the PC. Paths and commands understand `%USERPROFILE%`-style variables.
+
+Click **Customize**, pick the widget, then **New action** or **Templates** (Focus 25, Play / pause,
+Screenshots, Game night, Pick a color, Morning, Downloads, Lock PC). The editor sets the name, color, icon
+and steps (reorder them with the arrows), **Try it** runs it, and **Ask before running** adds a confirmation.
+Right-click a button to run or edit it; hovering shows its steps. A button shows a spinner while it runs,
+then a check mark, or a ! when a step failed.
+
 ## Extras
 
 | Extra | Needed for | Without it |
@@ -237,7 +278,8 @@ cargo build --release
   `extras_detect` (detection only, installs nothing), `apps_live` (what's installed + a fake-id install,
   changes nothing), `catalog_ids_live` (every Apps id exists in winget, ~50 s), `icons_live` (fetches every app icon into
   `KT_DATA`, ~15 s), `store_live` (Authenticator file round trip, `KT_DATA=<empty dir>`), `screen_live`
-  (counts QR codes on your screens right now), `make_ico` (regenerates `assets/app.ico`).
+  (counts QR codes on your screens right now), `make_ico` (regenerates `assets/app.ico`), `dump_wavs`
+  (writes every built-in sound to `KT_SOUNDS_OUT`), `decode_live` (decodes the file in `KT_DECODE_IN`).
 - **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
   frames]`. `--demo` fills pages with made-up data, `--setup N` opens the setup wizard at step N (0-5),
@@ -249,9 +291,9 @@ cargo build --release
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
 - **Layout:** `src/main.rs` args + single instance · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
-  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard · `sys/` Windows and
+  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
-  Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `otp.rs` Authenticator codes + imports + QR + storage, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
+  Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `sounds.rs` the built-in sound synths + Media Foundation decoding + playback, `alarm.rs` the thread that rings timers and alarms on time, `otp.rs` Authenticator codes + imports + QR + storage, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
 
 ## Status
@@ -278,6 +320,13 @@ repainting 10 times a second for the rings.
 Tray: tested by messages to a test instance started with `--minimized` (icon registered, window stays
 hidden, WM_CLOSE hides instead of quitting and saves state, the menu's Quit exits). The menu itself and the
 first-close note were not opened in testing; check them by hand.
+
+Alarms, sounds and actions: repeat rules (weekdays, dates, month ends, Feb 29), reminder times
+and every built-in sound (level, no clicks at the loop point) have tests; the sounds were checked by
+loudness (-11 to -16.5 LUFS) and spectrograms; mp3 and m4a decoding ran live (~0.07 s each). Pages were
+checked in screenshots, dark and light. Not tested by hand yet: hearing the sounds, an alarm firing with the
+window in the tray, the tray's Stop item, importing a file through the picker, and the media key, lock and
+run-command steps (they'd act on the real desktop, so tests skip them).
 
 ## Ideas
 

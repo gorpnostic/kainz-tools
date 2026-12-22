@@ -7,9 +7,9 @@ pub mod tray;
 pub mod jobs;
 pub mod picker;
 pub mod reg;
+pub mod sounds;
 
 use std::sync::atomic::{AtomicIsize, Ordering};
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HANDLE, HWND};
 
 pub fn windir() -> String {
@@ -182,71 +182,9 @@ fn set_clipboard_many(items: &[(u32, Vec<u8>)]) -> bool {
 
 // ---------------------------------------------------------------- sound
 
-/// A soft bell arpeggio (E major, three bell partials each), rendered to a WAV in memory. `rounds` repeats.
-fn chime_wav(volume: f32, rounds: usize) -> Vec<u8> {
-    let sr = 44100usize;
-    let notes = [659.25f32, 830.61, 987.77, 1318.5];
-    let round_len = (sr as f32 * 1.35) as usize;
-    let len = round_len * rounds + sr / 2;
-    let mut buf = vec![0f32; len];
-    for r in 0..rounds {
-        for (i, f) in notes.iter().enumerate() {
-            let start = r * round_len + i * (sr as f32 * 0.11) as usize;
-            let dur = sr * 2;
-            for n in 0..dur {
-                let at = start + n;
-                if at >= len {
-                    break;
-                }
-                let t = n as f32 / sr as f32;
-                let env = (1.0 - (-t * 400.0).exp()) * (-t * 3.2).exp();
-                let w = 2.0 * std::f32::consts::PI * f * t;
-                let s = w.sin() + 0.35 * (w * 2.01).sin() * (-t * 6.0).exp() + 0.12 * (w * 3.02).sin() * (-t * 9.0).exp();
-                buf[at] += s * env * 0.22;
-            }
-        }
-    }
-    let vol = volume.clamp(0.0, 1.0);
-    let data: Vec<i16> = buf.iter().map(|s| ((s * vol).tanh() * 30000.0) as i16).collect();
-    let mut out = Vec::with_capacity(44 + data.len() * 2);
-    let dl = (data.len() * 2) as u32;
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + dl).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&(sr as u32).to_le_bytes());
-    out.extend_from_slice(&(sr as u32 * 2).to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&16u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&dl.to_le_bytes());
-    for s in data {
-        out.extend_from_slice(&s.to_le_bytes());
-    }
-    out
-}
-
-/// Play the timer chime (async). The buffer must outlive the sound, so the last one is kept in a static.
-pub fn chime(volume: f32, rounds: usize) {
-    use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY};
-    static LAST: std::sync::Mutex<Vec<u8>> = std::sync::Mutex::new(Vec::new());
-    let mut g = LAST.lock().unwrap();
-    unsafe {
-        let _ = PlaySoundW(PCWSTR::null(), None, Default::default());
-    }
-    *g = chime_wav(volume, rounds.max(1));
-    unsafe {
-        let _ = PlaySoundW(PCWSTR(g.as_ptr() as *const u16), None, SND_MEMORY | SND_ASYNC);
-    }
-}
-
+/// Stop whatever sound is playing (sounds.rs).
 pub fn stop_sound() {
-    use windows::Win32::Media::Audio::PlaySoundW;
-    unsafe {
-        let _ = PlaySoundW(PCWSTR::null(), None, Default::default());
-    }
+    sounds::stop();
 }
 
 // ---------------------------------------------------------------- randomness + hashing

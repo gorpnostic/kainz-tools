@@ -6,6 +6,7 @@
 //!
 //! The widgets themselves live in `kinds.rs`.
 
+pub mod actions;
 pub mod kinds;
 
 use crate::app::App;
@@ -59,6 +60,9 @@ pub struct Widget {
     pub text: String,
     pub list: Vec<Link>,
     pub opts: BTreeMap<String, serde_json::Value>,
+    /// the Actions widget's buttons
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<actions::Action>,
 }
 
 impl Widget {
@@ -315,6 +319,9 @@ pub struct State {
     insp_h: f32,
     lib_h: f32,
     last_t: f64,
+    /// the Actions editor, and "run this?" for actions that ask first
+    pub action_edit: Option<actions::Edit>,
+    pub action_ask: Option<(u64, usize)>,
 }
 
 fn ease(t: f32) -> f32 {
@@ -368,7 +375,11 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     } else {
         app.dash.lib_opened = false;
     }
-    keys(app, &ctx);
+    let dialog = app.dash.action_edit.is_some() || app.dash.action_ask.is_some();
+    actions::dialogs(app, ui);
+    if !dialog {
+        keys(app, &ctx);
+    }
     checkpoint(app, &ctx);
 }
 
@@ -2051,6 +2062,30 @@ pub fn demo(app: &mut App, tab: usize) {
             app.s.dash.boards.push(Board { name: "Daily".into(), widgets, ..Default::default() });
             app.s.dash.next_id = next;
             app.s.dash.active = app.s.dash.boards.len() - 1;
+        }
+        6 | 7 => {
+            // actions + alarms
+            crate::ui::alarms::demo(app, 0);
+            let mut next = app.s.dash.next_id;
+            let mut mk = |kind: &str, x: i32, y: i32, wd: i32, ht: i32| {
+                let mut v = kinds::make(kind, next);
+                next += 1;
+                (v.x, v.y, v.w, v.h, v.free) = (x, y, wd, ht, false);
+                v
+            };
+            let mut big = mk("actions", 0, 0, 16, 5);
+            big.actions = actions::templates();
+            let small = mk("actions", 16, 0, 8, 2);
+            let mut small = small;
+            small.actions.truncate(2);
+            let widgets = vec![big, small, mk("alarms", 16, 2, 8, 6), mk("timers", 0, 5, 8, 4), mk("clock", 8, 5, 8, 4)];
+            app.s.dash.boards.push(Board { name: "Actions".into(), widgets, ..Default::default() });
+            app.s.dash.next_id = next;
+            app.s.dash.active = app.s.dash.boards.len() - 1;
+            if tab == 7 {
+                let wid = app.s.dash.boards.last().unwrap().widgets[0].id;
+                app.dash.action_edit = Some(actions::Edit { wid, idx: Some(3), a: actions::templates()[3].clone() });
+            }
         }
         _ => {}
     }
