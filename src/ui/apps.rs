@@ -29,7 +29,7 @@ pub struct State {
     asked: bool,
     was_working: bool,
     /// app icons as textures, sized to the exact screen pixels they're drawn at (the CPU renderer has no mipmaps)
-    tex: std::collections::HashMap<&'static str, (egui::TextureHandle, usize)>,
+    pub(crate) tex: std::collections::HashMap<&'static str, (egui::TextureHandle, usize)>,
 }
 
 /// Every frame: when a batch finishes while you're on another page, say how it went.
@@ -85,9 +85,8 @@ pub fn tile_line(_app: &App) -> String {
 pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     let p = app.pal.clone();
     let live = app.cli.shot.is_none() && !app.cli.demo;
-    if live && !app.apps.asked {
-        app.apps.asked = true;
-        ap::refresh();
+    if live {
+        ensure_scanned(app);
     }
     ap::load_icons();
     let (scanned, scanning, n_inst, n_upd, err) = ap::scan(|s| (s.done, s.busy, s.apps.len(), s.apps.values().filter(|i| i.update.is_some()).count(), s.error.clone()));
@@ -372,9 +371,10 @@ pub(crate) fn app_icon(ui: &Ui, p: &Palette, t: Rect, id: &'static str, ic: &ap:
     } else {
         None
     };
-    let side = if plate.is_some() { 30.0 } else { 40.0 };
+    let k = t.width() / 44.0;
+    let side = (if plate.is_some() { 30.0 } else { 40.0 } * k).round();
     if let Some(c) = plate {
-        ui.painter().rect_filled(t.shrink(1.0), w::r(10), c);
+        ui.painter().rect_filled(t.shrink(1.0), w::r((10.0 * k).round() as u8), c);
     }
     let ppp = ui.ctx().pixels_per_point();
     let n = (side * ppp).round().max(8.0) as usize;
@@ -400,13 +400,31 @@ pub(crate) fn app_icon(ui: &Ui, p: &Palette, t: Rect, id: &'static str, ic: &ap:
 /// Fallback when an app has no usable icon: brand colour + letters.
 fn letter_tile(ui: &Ui, p: &Palette, t: Rect, d: &ap::Def) {
     let col = hex(d.color);
-    ui.painter().rect_filled(t, w::r(10), col);
-    ui.painter().rect_filled(Rect::from_min_max(t.min, pos2(t.right(), t.center().y)), egui::CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, Color32::from_white_alpha(14));
-    ui.painter().rect_stroke(t, w::r(10), Stroke::new(1.0, Color32::from_white_alpha(if p.dark { 22 } else { 0 })), StrokeKind::Inside);
+    let k = t.width() / 44.0;
+    let rr = (10.0 * k).round() as u8;
+    ui.painter().rect_filled(t, w::r(rr), col);
+    ui.painter().rect_filled(Rect::from_min_max(t.min, pos2(t.right(), t.center().y)), egui::CornerRadius { nw: rr, ne: rr, sw: 0, se: 0 }, Color32::from_white_alpha(14));
+    ui.painter().rect_stroke(t, w::r(rr), Stroke::new(1.0, Color32::from_white_alpha(if p.dark { 22 } else { 0 })), StrokeKind::Inside);
     let m = ap::mono(d);
     let lum = 0.2126 * col.r() as f32 + 0.7152 * col.g() as f32 + 0.0722 * col.b() as f32;
     let fg = if lum > 170.0 { Color32::from_rgb(0x1A, 0x1A, 0x1A) } else { Color32::WHITE };
-    ui.painter().text(t.center(), Align2::CENTER_CENTER, &m, semi(match m.chars().count() { 1 => 19.0, 2 => 16.0, _ => 13.0 }), fg);
+    ui.painter().text(t.center(), Align2::CENTER_CENTER, &m, semi(match m.chars().count() { 1 => 19.0, 2 => 16.0, _ => 13.0 } * k), fg);
+}
+
+/// The app's icon, or its letter tile when there isn't one (any size; the Apps page uses 44 px).
+pub(crate) fn tile(ui: &Ui, p: &Palette, t: Rect, d: &ap::Def, tex: &mut std::collections::HashMap<&'static str, (egui::TextureHandle, usize)>) {
+    match ap::icon(d.id) {
+        Some(Some(ic)) => app_icon(ui, p, t, d.id, &ic, tex),
+        _ => letter_tile(ui, p, t, d),
+    }
+}
+
+/// Ask winget what's installed, once per run (the Apps page and the App updates widget share it).
+pub fn ensure_scanned(app: &mut App) {
+    if !app.apps.asked && app.cli.shot.is_none() && !app.cli.demo {
+        app.apps.asked = true;
+        ap::refresh();
+    }
 }
 
 fn action_bar(app: &mut App, ui: &mut Ui, p: &Palette, r: Rect, installed: &std::collections::HashMap<&'static str, ap::Installed>, jobs: &[ap::Job]) {

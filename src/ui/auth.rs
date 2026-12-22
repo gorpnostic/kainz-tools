@@ -39,7 +39,7 @@ pub struct State {
     /// (id, step) -> code, so HMACs run once per step, not every frame
     codes: HashMap<(u64, u64, String), String>,
     copied: Option<(u64, f64)>,
-    tex: HashMap<&'static str, (egui::TextureHandle, usize)>,
+    pub(crate) tex: HashMap<&'static str, (egui::TextureHandle, usize)>,
 }
 
 #[derive(Clone)]
@@ -94,7 +94,7 @@ fn now_s() -> (i64, f64) {
 }
 
 /// "123 456", "1234 5678"; Steam codes stay as they are.
-fn pretty(code: &str) -> String {
+pub(crate) fn pretty(code: &str) -> String {
     let n = code.chars().count();
     if n < 6 || !code.chars().all(|c| c.is_ascii_digit()) {
         return code.to_string();
@@ -103,7 +103,7 @@ fn pretty(code: &str) -> String {
     format!("{} {}", &code[..cut], &code[cut..])
 }
 
-fn dots(e: &Entry) -> String {
+pub(crate) fn dots(e: &Entry) -> String {
     let n = if e.kind == Kind::Steam { 5 } else { e.digits as usize };
     pretty(&"\u{2022}".repeat(n).chars().map(|_| '0').collect::<String>()).replace('0', "\u{2022}")
 }
@@ -114,6 +114,11 @@ fn red(p: &Palette) -> Color32 {
 
 fn amber(p: &Palette) -> Color32 {
     if p.dark { Color32::from_rgb(0xFC, 0xC2, 0x5C) } else { Color32::from_rgb(0x9D, 0x5D, 0x00) }
+}
+
+/// The code showing now (unix seconds `t`).
+pub(crate) fn current_code(st: &mut State, e: &Entry, t: i64) -> String {
+    code(st, e, e.step(t))
 }
 
 fn code(st: &mut State, e: &Entry, step: u64) -> String {
@@ -173,11 +178,20 @@ fn tile_color(s: &str) -> Color32 {
 
 fn letter_tile(ui: &Ui, p: &Palette, t: Rect, e: &Entry) {
     let col = tile_color(e.title());
-    ui.painter().rect_filled(t, w::r(10), col);
-    ui.painter().rect_filled(Rect::from_min_max(t.min, pos2(t.right(), t.center().y)), egui::CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, Color32::from_white_alpha(14));
-    ui.painter().rect_stroke(t, w::r(10), Stroke::new(1.0, Color32::from_white_alpha(if p.dark { 22 } else { 0 })), StrokeKind::Inside);
+    let rr = (t.width() * 0.27).round() as u8;
+    ui.painter().rect_filled(t, w::r(rr), col);
+    ui.painter().rect_filled(Rect::from_min_max(t.min, pos2(t.right(), t.center().y)), egui::CornerRadius { nw: rr, ne: rr, sw: 0, se: 0 }, Color32::from_white_alpha(14));
+    ui.painter().rect_stroke(t, w::r(rr), Stroke::new(1.0, Color32::from_white_alpha(if p.dark { 22 } else { 0 })), StrokeKind::Inside);
     let l: String = e.title().chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "#".into());
-    ui.painter().text(t.center(), Align2::CENTER_CENTER, l, semi(18.0), Color32::WHITE);
+    ui.painter().text(t.center(), Align2::CENTER_CENTER, l, semi(t.height() * 0.5), Color32::WHITE);
+}
+
+/// The service's icon (from the Apps catalog) or a coloured letter, at any size.
+pub(crate) fn account_icon(ui: &Ui, p: &Palette, t: Rect, e: &Entry, tex: &mut HashMap<&'static str, (egui::TextureHandle, usize)>) {
+    match icon_id(e.title()).and_then(|id| ap::icon(id).flatten().map(|i| (id, i))) {
+        Some((id, i)) => super::apps::app_icon(ui, p, t, id, &i, tex),
+        None => letter_tile(ui, p, t, e),
+    }
 }
 
 fn matches(e: &Entry, q: &str) -> bool {
@@ -335,10 +349,7 @@ fn card(ui: &mut Ui, p: &Palette, r: Rect, e: &Entry, st: &mut State, t: i64, tf
 
     // icon + names
     let ic = Rect::from_min_size(pos2(r.left() + 16.0, r.top() + 16.0), vec2(36.0, 36.0));
-    match icon_id(e.title()).and_then(|id| ap::icon(id).flatten().map(|i| (id, i))) {
-        Some((id, i)) => super::apps::app_icon(ui, p, ic, id, &i, &mut st.tex),
-        None => letter_tile(ui, p, ic, e),
-    }
+    account_icon(ui, p, ic, e, &mut st.tex);
     let x = ic.right() + 12.0;
     let room = r.right() - 64.0 - x;
     super::setup::elided(ui, pos2(x, r.top() + 25.0), e.title(), semi(14.0), p.text, room);
@@ -400,7 +411,7 @@ fn card(ui: &mut Ui, p: &Palette, r: Rect, e: &Entry, st: &mut State, t: i64, tf
     out
 }
 
-fn copy_code(app: &mut App, e: &Entry, ahead: u64) {
+pub(crate) fn copy_code(app: &mut App, e: &Entry, ahead: u64) {
     let (t, _) = now_s();
     let c = code(&mut app.auth, e, e.step(t) + ahead);
     let live = app.cli.shot.is_none() && !app.cli.demo;

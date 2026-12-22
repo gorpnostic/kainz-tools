@@ -87,6 +87,10 @@ pub static SPECS: &[Spec] = &[
     Spec { id: "shortcuts", name: "Shortcuts", desc: "Tools, apps, folders and websites, one click away", glyph: "\u{E8A9}", cat: 3, hue: VIOLET, size: (8, 3), min: (2, 2), style: 0,
         opts: &[Opt::Toggle("labels", "Labels", true)], extra: Some(shortcuts_extra), draw: shortcuts },
     Spec { id: "clipboard", name: "Clipboard", desc: "What you copied lately, click to copy again", glyph: "\u{E77F}", cat: 3, hue: Color32::from_rgb(0xB0, 0x8C, 0xF5), size: (6, 5), min: (4, 3), style: 0, opts: &[], extra: None, draw: clipboard_w },
+    Spec { id: "authenticator", name: "Authenticator", desc: "Your two-factor codes, click one to copy it", glyph: crate::ui::auth::GLYPH, cat: 3, hue: Color32::from_rgb(0x8B, 0x6C, 0xF0), size: (6, 5), min: (4, 3), style: 0,
+        opts: &[Opt::Toggle("hide", "Hide codes until you point at them", false), Opt::Text("filter", "Only accounts matching (empty: all)", "")], extra: None, draw: auth_w },
+    Spec { id: "appupdates", name: "App updates", desc: "Which apps have updates, update them in one click", glyph: "\u{E71D}", cat: 2, hue: Color32::from_rgb(0x6C, 0x8C, 0xF5), size: (6, 5), min: (4, 3), style: 0,
+        opts: &[], extra: None, draw: apps_w },
     Spec { id: "tools", name: "All tools", desc: "Every KainzTools tool with its live state", glyph: glyph::WRENCH, cat: 4, hue: LIME, size: (16, 10), min: (4, 3), style: 3,
         opts: &[Opt::Toggle("live", "Live info", true)], extra: None, draw: tools },
     Spec { id: "color", name: "Color", desc: "Your color, pick from the screen, recent ones", glyph: glyph::EYEDROPPER, cat: 4, hue: PINK, size: (6, 4), min: (3, 3), style: 0, opts: &[], extra: None, draw: color_w },
@@ -1068,6 +1072,166 @@ fn clipboard_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     if let Some(i) = copy {
         let ok = clipboard::copy_back(&app.clip.items[i]);
         app.toast(if ok { "Copied" } else { "Couldn't copy that" });
+    }
+}
+
+// ---------------------------------------------------------------- authenticator + app updates
+
+fn auth_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
+    use crate::sys::otp::{self, Kind};
+    use crate::ui::auth;
+    let p = cx.p;
+    crate::sys::apps::load_icons();
+    let ms = crate::sys::now_ms();
+    let (t, tf) = (ms / 1000, ms as f64 / 1000.0);
+    let q = wd.s("filter").trim().to_lowercase();
+    let list: Vec<otp::Entry> = otp::entries().into_iter().filter(|e| q.is_empty() || e.issuer.to_lowercase().contains(&q) || e.name.to_lowercase().contains(&q)).collect();
+    let left = 30.0 - tf.rem_euclid(30.0);
+    let right = if list.iter().any(|e| e.kind != Kind::Hotp && e.period == 30) { format!("{}s", left.ceil() as i64) } else { String::new() };
+    let body = head(ui, cx, r, auth::GLYPH, "Authenticator", &right);
+    if list.is_empty() {
+        empty_note(ui, cx, body, if q.is_empty() { "Add accounts on the Authenticator page" } else { "No accounts match this widget's filter" });
+        let resp = ui.interact(r, cx.id.with("ae"), if cx.live { Sense::click() } else { Sense::hover() });
+        if cx.live && resp.clicked() {
+            app.set_page(Page::Auth);
+        }
+        return;
+    }
+    // library previews never show real codes
+    let hide = wd.b("hide", false) || app.s.auth.hide_codes || (cx.preview && !cx.live && !app.cli.demo);
+    let rh = 44.0;
+    let mut copy = None;
+    for (i, e) in list.iter().enumerate() {
+        let y = body.top() - 4.0 + i as f32 * rh;
+        if y + rh - 6.0 > body.bottom() + 6.0 {
+            break;
+        }
+        let row = Rect::from_min_size(pos2(body.left() - 6.0, y), vec2(body.width() + 12.0, rh - 4.0));
+        let resp = ui.interact(row, cx.id.with(("a", e.id)), if cx.live { Sense::click() } else { Sense::hover() });
+        let hov = resp.hovered() && cx.live;
+        if hov {
+            ui.painter().rect_filled(row, w::r(5), p.hover);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let ic = Rect::from_center_size(pos2(row.left() + 19.0, row.center().y), vec2(26.0, 26.0));
+        auth::account_icon(ui, p, ic, e, &mut app.auth.tex);
+        // code + a small ring on the right
+        let per = e.period() as f64;
+        let lf = per - tf.rem_euclid(per);
+        let urgent = e.kind != Kind::Hotp && lf <= 5.0;
+        let mut x = row.right() - 8.0;
+        if e.kind != Kind::Hotp {
+            let rc = pos2(x - 7.0, row.center().y);
+            let col = if urgent { RED } else { cx.acc };
+            cards::ring(ui.painter(), rc, 7.0, 2.0, (lf / per) as f32, p.g(if p.dark { 0x3A } else { 0xE0 }), col);
+            x -= 22.0;
+        }
+        let code = if hide && !hov { auth::dots(e) } else { auth::pretty(&auth::current_code(&mut app.auth, e, t)) };
+        let cg = ui.painter().layout_no_wrap(code, semi(17.0), if urgent && (!hide || hov) { RED } else { p.text });
+        let cw = cg.size().x;
+        ui.painter().galley(pos2(x - cw, row.center().y - cg.size().y / 2.0), cg, p.text);
+        // names, clipped before the code
+        let nx = ic.right() + 10.0;
+        let room = (x - cw - 10.0 - nx).max(20.0);
+        let two = !e.issuer.is_empty() && !e.name.is_empty();
+        crate::ui::setup::elided(ui, pos2(nx, row.center().y - if two { 7.0 } else { 0.0 }), e.title(), semi(13.0), p.text, room);
+        if two {
+            crate::ui::setup::elided(ui, pos2(nx, row.center().y + 9.0), &e.name, font(11.0), p.text3, room);
+        }
+        if cx.live && resp.clicked() {
+            copy = Some(e.clone());
+        }
+    }
+    if let Some(e) = copy {
+        auth::copy_code(app, &e, 0);
+    }
+}
+
+fn apps_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
+    use crate::sys::apps::{self as ap, JobState, Op};
+    let p = cx.p;
+    if cx.live {
+        crate::ui::apps::ensure_scanned(app);
+    }
+    ap::load_icons();
+    let (done, busy, installed) = ap::scan(|s| (s.done, s.busy, s.apps.clone()));
+    let mut ups: Vec<(&'static ap::Def, ap::Installed)> = installed.iter().filter(|(_, i)| i.update.is_some()).filter_map(|(id, i)| ap::def(id).map(|d| (d, i.clone()))).collect();
+    ups.sort_by_key(|(d, _)| d.name.to_lowercase());
+    let jobs = ap::jobs();
+    let running = jobs.iter().find(|j| matches!(j.state, JobState::Running(..)));
+    let waiting = jobs.iter().filter(|j| j.state == JobState::Queued).count();
+    let right = match ups.len() {
+        0 => String::new(),
+        1 => "1 update".into(),
+        n => format!("{n} updates"),
+    };
+    let body = head(ui, cx, r, "\u{E71D}", "App updates", &right);
+    let foot = running.is_some() || !ups.is_empty();
+    let list = Rect::from_min_max(body.min, pos2(body.right(), body.bottom() - if foot { 42.0 } else { 0.0 }));
+    let mut open = false;
+    if !done {
+        empty_note(ui, cx, list, if busy { "Checking what's installed\u{2026}" } else if cx.live { "Couldn't ask winget what's installed" } else { "Shows apps with updates" });
+    } else if ups.is_empty() {
+        let c = pos2(list.center().x, list.center().y - 14.0);
+        ui.painter().circle_filled(c, 18.0, GREEN.gamma_multiply(0.18));
+        ui.painter().text(c, Align2::CENTER_CENTER, glyph::CHECK, icon(16.0), GREEN);
+        ui.painter().text(c + vec2(0.0, 32.0), Align2::CENTER_CENTER, "Everything's up to date", semi(13.0), p.text);
+        ui.painter().text(c + vec2(0.0, 50.0), Align2::CENTER_CENTER, format!("{} apps from the list installed", installed.len()), font(11.0), p.text3);
+    } else {
+        let rh = 38.0;
+        for (i, (d, inst)) in ups.iter().enumerate() {
+            let y = list.top() - 4.0 + i as f32 * rh;
+            if y + rh - 4.0 > list.bottom() + 4.0 {
+                break;
+            }
+            let row = Rect::from_min_size(pos2(list.left() - 6.0, y), vec2(list.width() + 12.0, rh - 4.0));
+            let resp = ui.interact(row, cx.id.with(("u", d.id)), if cx.live { Sense::click() } else { Sense::hover() });
+            if resp.hovered() && cx.live {
+                ui.painter().rect_filled(row, w::r(5), p.hover);
+            }
+            open |= cx.live && resp.clicked();
+            let ic = Rect::from_center_size(pos2(row.left() + 18.0, row.center().y), vec2(24.0, 24.0));
+            crate::ui::apps::tile(ui, p, ic, d, &mut app.apps.tex);
+            let job = jobs.iter().rev().find(|j| j.id == d.id);
+            let (state, scol) = match job.map(|j| &j.state) {
+                Some(JobState::Queued) => ("Queued".to_string(), p.text2),
+                Some(JobState::Running(..)) => ("Updating".to_string(), cx.acc),
+                Some(JobState::Failed(_)) => ("Failed".to_string(), RED),
+                _ => (format!("{} \u{2192} {}", inst.version, inst.update.clone().unwrap_or_default()), p.text3),
+            };
+            let sg = ui.painter().layout_no_wrap(state, font(11.0), scol);
+            let sw = sg.size().x;
+            ui.painter().galley(pos2(row.right() - 8.0 - sw, row.center().y - sg.size().y / 2.0), sg, scol);
+            crate::ui::setup::elided(ui, pos2(ic.right() + 10.0, row.center().y), d.name, font(13.0), p.text, (row.right() - 8.0 - sw - 10.0 - ic.right() - 10.0).max(20.0));
+        }
+    }
+    if foot {
+        let fr = Rect::from_min_max(pos2(body.left(), body.bottom() - 32.0), body.max);
+        if let Some(j) = running {
+            let (phase, frac) = match &j.state {
+                JobState::Running(ph, f) => (ph.clone(), *f),
+                _ => (String::new(), None),
+            };
+            let name = ap::def(j.id).map(|d| d.name).unwrap_or(j.id);
+            let pct = frac.map(|f| format!(" {:.0}%", f * 100.0)).unwrap_or_default();
+            let more = if waiting > 0 { format!("  \u{00B7}  {waiting} waiting") } else { String::new() };
+            let clip = ui.painter().with_clip_rect(fr);
+            clip.text(pos2(fr.left(), fr.top() + 8.0), Align2::LEFT_CENTER, format!("{} {name}: {phase}{pct}{more}", j.op.doing()), font(12.0), p.text2);
+            cards::progress(ui.painter(), p, Rect::from_min_size(pos2(fr.left(), fr.bottom() - 8.0), vec2(fr.width(), 4.0)), frac.unwrap_or(0.0), cx.acc);
+        } else {
+            let pending: Vec<(&'static str, Op)> = ups.iter().filter(|(d, _)| !jobs.iter().any(|j| j.id == d.id && matches!(j.state, JobState::Queued | JobState::Running(..)))).map(|(d, _)| (d.id, Op::Update)).collect();
+            let label = if pending.len() == 1 { "Update".to_string() } else { format!("Update all ({})", pending.len()) };
+            let br = Rect::from_min_size(fr.min, vec2(fr.width(), 32.0));
+            if !pending.is_empty() && btn(ui, cx, br, cx.id.with("upd"), glyph::DOWN, &label, true) && !app.cli.demo {
+                ap::enqueue(&pending);
+                app.toast(if pending.len() == 1 { "Updating 1 app".to_string() } else { format!("Updating {} apps, one after another", pending.len()) });
+            }
+        }
+    }
+    if open {
+        app.apps.filter = 2;
+        app.apps.cat = 0;
+        app.set_page(Page::Apps);
     }
 }
 

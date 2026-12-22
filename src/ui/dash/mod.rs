@@ -149,8 +149,9 @@ pub fn starter(next: &mut u64, which: usize) -> Board {
             mk("network", 0, 4, 9, 5),
             mk("speedtest", 9, 4, 7, 5),
             mk("system", 16, 4, 8, 5),
-            mk("disks", 0, 9, 12, 5),
-            mk("clock", 12, 9, 12, 5),
+            mk("disks", 0, 9, 8, 5),
+            mk("appupdates", 8, 9, 8, 5),
+            mk("clock", 16, 9, 8, 5),
         ],
         2 => {
             let mut c = mk("clock", 0, 0, 8, 6);
@@ -2036,6 +2037,20 @@ pub fn demo(app: &mut App, tab: usize) {
                 app.dash.library = true;
                 app.dash.lib_cat = 6;
             }
+        }
+        5 => {
+            // the newer widgets side by side
+            let mut next = app.s.dash.next_id;
+            let mut mk = |kind: &str, x: i32, y: i32, wd: i32, ht: i32| {
+                let mut v = kinds::make(kind, next);
+                next += 1;
+                (v.x, v.y, v.w, v.h, v.free) = (x, y, wd, ht, false);
+                v
+            };
+            let widgets = vec![mk("authenticator", 0, 0, 8, 7), mk("appupdates", 8, 0, 8, 7), mk("clipboard", 16, 0, 8, 7), mk("authenticator", 0, 7, 6, 4)];
+            app.s.dash.boards.push(Board { name: "Daily".into(), widgets, ..Default::default() });
+            app.s.dash.next_id = next;
+            app.s.dash.active = app.s.dash.boards.len() - 1;
         }
         _ => {}
     }

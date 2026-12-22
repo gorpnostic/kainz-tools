@@ -41,7 +41,7 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 
 | Tool | What it does |
 |---|---|
-| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
+| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, two-factor codes, app updates, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
 | **Weather** | Current conditions, hourly and 10-day forecast, feels like, humidity, wind, UV, sun, pressure, visibility; several saved places |
 | **Time** | Your clock and world clocks with time offsets, day/night, and a "plan a time" slider that moves every clock |
 | **Calendar** | Month and year views, week numbers, your country's public holidays, your own events (yearly ones too), days between two dates, and synced Google Calendar / Cal.com events |
@@ -153,6 +153,8 @@ show the normal Windows prompt. Leaving the page doesn't stop the queue, and a n
 Right-click a card for one-off actions. Every id in the list is checked against winget by a test
 (`catalog_ids_live`). App icons are fetched once from each app's site (through Google's favicon service),
 kept in the data folder under `appicons\` and refreshed monthly; apps without a usable icon get a letter tile.
+The **App updates** widget (System category) lists installed apps with a newer version and has an
+**Update all** button that queues them on the Apps page; it's also on the System ready-made board.
 
 ## Authenticator
 
@@ -175,6 +177,9 @@ key**. Dropping a QR picture or an export file on the page imports it.
   sent anywhere. Copied to another PC or account it can't be opened, and KainzTools sets it aside rather
   than overwriting it. Codes depend on the PC clock being right (Windows syncs it by default).
 - Service icons reuse the Apps page's icons (Discord, Steam, GitHub, Epic, Proton...); others get a letter.
+- **Widget:** Home > Customize > Add widget > Productivity > **Authenticator** shows your codes on a board;
+  click one to copy it. It has its own hide-codes switch and a filter (e.g. `github` shows only matching
+  accounts). Codes are hidden in the Add widget preview.
 
 ## Extras
 
