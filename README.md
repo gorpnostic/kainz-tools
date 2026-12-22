@@ -354,7 +354,7 @@ cargo build --release
 
 ## Status
 
-0.1.0, December 2026. Every page is used daily on Windows 11 and screenshot-tested in dark and light.
+0.1.1, December 2026. Every page is used daily on Windows 11 and screenshot-tested in dark and light.
 
 Tested live: the Find index (3.5M files on C: in 32 s, searches 20-65 ms, 66 MB on disk), Google and
 Cal.com error handling against the real APIs with fake keys, the OAuth loopback redirect, DPAPI round
