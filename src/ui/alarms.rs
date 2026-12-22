@@ -14,6 +14,7 @@ use crate::theme::{font, glyph, icon, light, semi, Palette};
 use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone};
 use egui::{self, pos2, vec2, Align2, Color32, Id, Rect, Sense, Stroke, StrokeKind, Ui};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const GLYPH: &str = glyph::BELL;
 const DAYS1: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
@@ -102,8 +103,12 @@ pub struct Ringing {
 pub struct Form {
     pub id: Option<u64>,
     pub a: Alarm,
-    h: f32,
-    m: f32,
+    /// what's typed in the time box
+    text: String,
+    /// the list of times under the time box: its anchor, and whether it has scrolled to the time yet
+    list: Option<(Rect, bool)>,
+    /// focus the time box on the next frame
+    focus: bool,
     /// first of the month the date picker shows
     month: NaiveDate,
 }
@@ -195,8 +200,205 @@ fn ordinal(n: i32) -> String {
     format!("{n}{suf}")
 }
 
+/// Times follow the Time page's 12h / 24h switch; set every frame by `tick`.
+static H12: AtomicBool = AtomicBool::new(false);
+
+pub fn h12() -> bool {
+    H12.load(Ordering::Relaxed)
+}
+
+/// "7:00" / "18:30", or "7:00 AM" / "6:30 PM" on the 12-hour clock.
 pub fn hm(h: u32, m: u32) -> String {
-    format!("{h}:{m:02}")
+    let (t, suf) = hm_parts(h, m);
+    if suf.is_empty() { t } else { format!("{t} {suf}") }
+}
+
+/// The digits and the AM / PM apart, for big times with a small suffix.
+pub fn hm_parts(h: u32, m: u32) -> (String, &'static str) {
+    if h12() {
+        (format!("{}:{m:02}", if h % 12 == 0 { 12 } else { h % 12 }), if h < 12 { "AM" } else { "PM" })
+    } else {
+        (format!("{h}:{m:02}"), "")
+    }
+}
+
+/// A big light time ("10:32") with a small "PM" after it; `pos` is its left-center. Returns the right edge.
+pub fn big_time(painter: &egui::Painter, pos: egui::Pos2, h: u32, m: u32, size: f32, col: Color32) -> f32 {
+    let (t, suf) = hm_parts(h, m);
+    let tr = painter.text(pos, Align2::LEFT_CENTER, t, light(size), col);
+    if suf.is_empty() {
+        return tr.right();
+    }
+    let s = (size * 0.36).max(10.0);
+    painter.text(pos2(tr.right() + size * 0.12, pos.y + size * 0.5 - s * 0.95), Align2::LEFT_CENTER, suf, semi(s), col).right()
+}
+
+/// The time and repeat as one phrase: "10:32 PM every day", "6:00 PM every weekday", "9:00 on Dec 25, 2026".
+pub fn sentence(a: &Alarm) -> String {
+    let when = match a.repeat {
+        Repeat::Once => "once".to_string(),
+        Repeat::Days => match a.days {
+            EVERY_DAY => "every day".into(),
+            WEEKDAYS => "every weekday".into(),
+            WEEKEND => "on weekends".into(),
+            0 => "on no days".into(),
+            d => format!("every {}", (0..7).filter(|i| d & (1 << i) != 0).map(|i| DAYS3[i]).collect::<Vec<_>>().join(", ")),
+        },
+        Repeat::Date => format!("on {}", describe(a)),
+        _ => describe(a).to_lowercase_first(),
+    };
+    format!("{} {when}", hm(a.hour, a.minute))
+}
+
+/// What was understood from the time box.
+#[derive(Debug, Default, PartialEq)]
+pub struct Parsed {
+    pub time: Option<(u32, u32)>,
+    pub repeat: Option<Repeat>,
+    pub days: u8,
+    /// month (0 = keep), day
+    pub date: Option<(u32, u32)>,
+}
+
+const DAY_NAMES: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+const MONTH_NAMES: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
+fn weekday_of(t: &str) -> Option<u8> {
+    let t = if t.len() > 3 { t.strip_suffix('s').unwrap_or(t) } else { t };
+    if t.len() < 2 {
+        return None;
+    }
+    DAY_NAMES.iter().position(|d| d.starts_with(t)).map(|i| i as u8)
+}
+
+fn month_of(t: &str) -> Option<u32> {
+    if t.len() < 3 {
+        return None;
+    }
+    MONTH_NAMES.iter().position(|m| m.starts_with(t.trim_end_matches('.'))).map(|i| i as u32 + 1)
+}
+
+/// "25" or "25th" -> 25; the bool says it had an ordinal ending.
+fn day_num(t: &str) -> Option<(u32, bool)> {
+    let body = ["st", "nd", "rd", "th"].iter().find_map(|s| t.strip_suffix(s));
+    let n: u32 = body.unwrap_or(t).parse().ok()?;
+    (1..=31).contains(&n).then_some((n, body.is_some()))
+}
+
+/// One time: "10:32pm", "10.32", "1032", "6", "630p", "noon", with "am"/"pm" possibly in the next token (the bool
+/// says the next token was used). `pm` decides a bare 1-12 on the 12-hour clock.
+fn time_tok(t: &str, next: Option<&str>, h12: bool, pm: bool) -> Option<(u32, u32, bool)> {
+    match t {
+        "noon" => return Some((12, 0, false)),
+        "midnight" => return Some((0, 0, false)),
+        _ => {}
+    }
+    let k = t.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(t.len());
+    let (body, suf) = t.split_at(k);
+    let half = |s: &str| match s {
+        "am" | "a" => Some(Some(false)),
+        "pm" | "p" => Some(Some(true)),
+        _ => None,
+    };
+    let mut ampm = if suf.is_empty() { None } else { half(suf)? };
+    let mut used = false;
+    if ampm.is_none() {
+        if let Some(h) = next.and_then(half) {
+            ampm = h;
+            used = true;
+        }
+    }
+    if body.is_empty() || !body.chars().all(|c| c.is_ascii_digit() || c == ':' || c == '.') {
+        return None;
+    }
+    let (h, m): (u32, u32) = match body.split_once([':', '.']) {
+        Some((a, b)) if b.len() == 2 && !a.is_empty() => (a.parse().ok()?, b.parse().ok()?),
+        Some(_) => return None,
+        None => {
+            let n: u32 = body.parse().ok()?;
+            match body.len() {
+                1 | 2 => (n, 0),
+                3 | 4 => (n / 100, n % 100),
+                _ => return None,
+            }
+        }
+    };
+    if m > 59 {
+        return None;
+    }
+    let h = match ampm {
+        Some(p) if (1..=12).contains(&h) => h % 12 + if p { 12 } else { 0 },
+        Some(_) => return None,
+        // "0730" is the 24-hour clock either way
+        None if h12 && (1..=12).contains(&h) && !body.starts_with('0') => h % 12 + if pm { 12 } else { 0 },
+        None if h < 24 => h,
+        None => return None,
+    };
+    Some((h, m, used))
+}
+
+/// Reads the time box: a time ("10:32pm", "6 pm", "18:30", "630p", "noon") and, optionally, when it repeats
+/// ("every day", "weekdays", "mon wed fri", "dec 25", "every year on mar 3", "monthly on the 1st", "once").
+/// Words it doesn't know are skipped, so "gym at 6pm on weekends" works.
+pub fn parse_when(s: &str, h12: bool, pm: bool) -> Parsed {
+    let low = s.to_lowercase().replace("a.m.", "am").replace("p.m.", "pm").replace([',', '/', '-'], " ");
+    let toks: Vec<&str> = low.split_whitespace().collect();
+    let mut out = Parsed::default();
+    let mut rep = None;
+    let mut every = false;
+    let mut i = 0;
+    while i < toks.len() {
+        let (t, next) = (toks[i], toks.get(i + 1).copied());
+        if let (Some(mo), Some((d, _))) = (month_of(t), next.and_then(day_num)) {
+            out.date = Some((mo, d));
+            i += 2;
+            continue;
+        }
+        if let Some((d, ord)) = day_num(t) {
+            if let Some(mo) = next.and_then(month_of) {
+                out.date = Some((mo, d));
+                i += 2;
+                continue;
+            }
+            if ord {
+                out.date = Some((0, d));
+                i += 1;
+                continue;
+            }
+        }
+        if out.time.is_none() {
+            if let Some((h, m, used)) = time_tok(t, next, h12, pm) {
+                out.time = Some((h, m));
+                i += 1 + used as usize;
+                continue;
+            }
+        }
+        match t {
+            "every" | "each" => every = true,
+            "day" if every => out.days |= EVERY_DAY,
+            "everyday" | "daily" => out.days |= EVERY_DAY,
+            "weekday" | "weekdays" => out.days |= WEEKDAYS,
+            "weekend" | "weekends" => out.days |= WEEKEND,
+            "once" | "today" | "tomorrow" => rep = Some(Repeat::Once),
+            "monthly" => rep = Some(Repeat::Monthly),
+            "month" if every => rep = Some(Repeat::Monthly),
+            "yearly" | "annually" | "annual" => rep = Some(Repeat::Yearly),
+            "year" if every => rep = Some(Repeat::Yearly),
+            _ => {
+                if let Some(d) = weekday_of(t) {
+                    out.days |= 1 << d;
+                }
+            }
+        }
+        i += 1;
+    }
+    out.repeat = match (rep, out.date, out.days) {
+        (Some(r @ (Repeat::Monthly | Repeat::Yearly)), _, _) => Some(r),
+        (_, Some(_), _) => Some(Repeat::Date),
+        (_, None, d) if d != 0 => Some(Repeat::Days),
+        (r, _, _) => r,
+    };
+    out
 }
 
 /// "in 9 h 12 min", "in 3 days"
@@ -239,7 +441,8 @@ pub fn when(ms: i64) -> String {
 pub const REMIND: [(i32, &str, &str); 6] = [(0, "At the time", "That morning (9:00)"), (5, "5 min before", "5 min before 9:00"), (15, "15 min before", "15 min before 9:00"), (60, "1 hour before", "8:00 that day"), (1440, "1 day before", "The day before (9:00)"), (10080, "1 week before", "A week before (9:00)")];
 
 pub fn remind_label(e: &Event, m: i32) -> String {
-    REMIND.iter().find(|r| r.0 == m).map(|r| if e.time.is_empty() { r.2 } else { r.1 }.to_string()).unwrap_or_else(|| format!("{m} min before"))
+    let s = REMIND.iter().find(|r| r.0 == m).map(|r| if e.time.is_empty() { r.2 } else { r.1 }.to_string()).unwrap_or_else(|| format!("{m} min before"));
+    if h12() { s.replace("9:00", &hm(9, 0)).replace("8:00", &hm(8, 0)) } else { s }
 }
 
 fn event_hm(e: &Event) -> (u32, u32) {
@@ -277,6 +480,7 @@ fn ring_for_ms(app: &App) -> i64 {
 
 /// Every frame, any page: ring what came due, schedule what's next with the alarm thread (timers included).
 pub fn tick(app: &mut App) {
+    H12.store(super::clock::h12(app), Ordering::Relaxed);
     let now = crate::sys::now_ms();
     let first = app.alarms.started == 0;
     if first {
@@ -660,7 +864,7 @@ fn alarm_card(ui: &mut Ui, p: &Palette, r: Rect, a: &Alarm, now: i64) -> CardAct
     let dim = |c: Color32| if a.on { c } else { c.gamma_multiply(0.55) };
     let x = r.left() + 20.0;
     // big time
-    ui.painter().text(pos2(x - 2.0, r.top() + 40.0), Align2::LEFT_CENTER, hm(a.hour, a.minute), light(42.0), dim(p.text));
+    big_time(ui.painter(), pos2(x - 2.0, r.top() + 40.0), a.hour, a.minute, 42.0, dim(p.text));
     // switch
     let tr = Rect::from_min_size(pos2(r.right() - 64.0, r.top() + 18.0), vec2(44.0, 32.0));
     let mut on = a.on;
@@ -712,14 +916,12 @@ pub const MUSIC: &str = "\u{EC4F}";
 pub fn open_form(app: &mut App, id: Option<u64>) {
     let a = id.and_then(|id| app.s.alarms.list.iter().find(|a| a.id == id).cloned()).unwrap_or_default();
     let month = NaiveDate::from_ymd_opt(a.date[0], a.date[1].clamp(1, 12) as u32, 1).unwrap_or_else(calendar::today);
-    app.alarms.form = Some(Form { id, h: a.hour as f32, m: a.minute as f32, a, month });
+    app.alarms.form = Some(Form { id, text: hm(a.hour, a.minute), list: None, focus: id.is_none(), a, month });
 }
 
 fn form_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
     let Some(mut f) = app.alarms.form.clone() else { return };
     let now = crate::sys::now_ms();
-    f.a.hour = f.h as u32;
-    f.a.minute = f.m as u32;
     let mut probe = f.a.clone();
     probe.on = true;
     let next = next_after(&probe, now);
@@ -738,16 +940,53 @@ fn form_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
             Rect::from_min_size(pos2(x0, r.top()), vec2(fw, h))
         };
-        // time + name
-        let r = row(ui, 96.0);
-        let hr = Rect::from_min_size(r.min, vec2(84.0, 96.0));
-        super::timer::spinner(ui, p, hr, Id::new("alm-h"), &mut f.h, 23.0, "hour");
-        ui.painter().text(pos2(hr.right() + 8.0, hr.center().y - 4.0), Align2::CENTER_CENTER, ":", light(40.0), p.text3);
-        let mr = Rect::from_min_size(pos2(hr.right() + 16.0, r.top()), vec2(84.0, 96.0));
-        super::timer::spinner(ui, p, mr, Id::new("alm-m"), &mut f.m, 59.0, "min");
-        let nx = mr.right() + 24.0;
-        ui.painter().text(pos2(nx, r.top() + 22.0), Align2::LEFT_CENTER, "Name", font(13.0), p.text2);
-        let nr = Rect::from_min_size(pos2(nx, r.top() + 36.0), vec2(r.right() - nx, 32.0));
+        // time: typed ("10:32pm", "6pm weekdays") or picked from the list
+        let h12 = h12();
+        let r = row(ui, 44.0);
+        ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, "Time", font(13.0), p.text2);
+        let tr = Rect::from_min_max(pos2(r.left() + 84.0, r.top()), pos2(r.right() - if h12 { 110.0 } else { 0.0 }, r.bottom()));
+        let resp = w::text_box_sized(ui, p, tr, Id::new("alm-time"), &mut f.text, if h12 { "7:30am" } else { "7:30" }, 22.0, 34.0);
+        // a new alarm starts in the time box; focusing it selects the time so typing replaces it
+        if f.focus {
+            resp.request_focus();
+            f.focus = false;
+        }
+        if resp.gained_focus() {
+            w::select_all(ui.ctx(), Id::new("alm-time"), &f.text);
+        }
+        let cr = Rect::from_min_size(pos2(tr.right() - 38.0, tr.top() + 6.0), vec2(32.0, 32.0));
+        let cresp = ui.interact(cr, Id::new("alm-time-list"), Sense::click()).on_hover_text("Pick from a list");
+        if cresp.hovered() || f.list.is_some() {
+            ui.painter().rect_filled(cr, w::r(4), p.hover);
+        }
+        ui.painter().text(cr.center(), Align2::CENTER_CENTER, glyph::CHEVRON_DOWN, icon(11.0), p.text2);
+        if cresp.clicked() {
+            f.list = if f.list.is_some() { None } else { Some((tr, false)) };
+        }
+        if resp.changed() {
+            let got = parse_when(&f.text, h12, f.a.hour >= 12);
+            apply_parsed(&mut f, &got);
+        }
+        if resp.lost_focus() {
+            f.text = hm(f.a.hour, f.a.minute);
+        }
+        if h12 {
+            let ar = Rect::from_min_size(pos2(r.right() - 100.0, r.top() + 6.0), vec2(100.0, 32.0));
+            if let Some(i) = cards::segmented(ui, p, ar, Id::new("alm-ampm"), &["AM", "PM"], (f.a.hour >= 12) as usize) {
+                f.a.hour = f.a.hour % 12 + if i == 1 { 12 } else { 0 };
+                f.text = hm(f.a.hour, f.a.minute);
+            }
+        }
+        ui.add_space(4.0);
+        let r = row(ui, 18.0);
+        let tip = if h12 { "Type it, like 10:32pm, 6pm weekdays or 7am mon wed fri" } else { "Type it, like 22:32, 18:00 weekdays or 7:00 mon wed fri" };
+        ui.painter().text(pos2(r.left() + 84.0, r.center().y), Align2::LEFT_CENTER, tip, font(12.0), p.text3);
+        ui.add_space(12.0);
+
+        // name
+        let r = row(ui, 32.0);
+        ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, "Name", font(13.0), p.text2);
+        let nr = Rect::from_min_size(pos2(r.left() + 84.0, r.top()), vec2(r.width() - 84.0, 32.0));
         w::text_box_at(ui, p, nr, Id::new("alm-name"), &mut f.a.name, "Wake up, Gym, Take out the bins\u{2026}");
         ui.add_space(14.0);
 
@@ -838,12 +1077,17 @@ fn form_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
         }
         ui.add_space(10.0);
         let r = row(ui, 26.0);
-        let (msg, col) = match (problem, next) {
-            (Some(m), _) => (m.to_string(), Color32::from_rgb(0xF0, 0x6A, 0x6A)),
-            (None, Some(t)) if f.a.repeat != Repeat::Once => (format!("Next: {}, {}", when(t), until(t, now)), p.text3),
-            _ => (String::new(), p.text3),
-        };
-        ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, msg, font(12.0), col);
+        match (problem, next) {
+            (Some(m), _) => {
+                ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, m, font(13.0), Color32::from_rgb(0xF0, 0x6A, 0x6A));
+            }
+            (None, Some(t)) => {
+                let sr = ui.painter().text(pos2(r.left(), r.center().y), Align2::LEFT_CENTER, sentence(&f.a), semi(14.0), p.text);
+                let rest = format!("  \u{00B7}  next {}, {}", when(t).to_lowercase_first(), until(t, now));
+                ui.painter().text(pos2(sr.right(), r.center().y), Align2::LEFT_CENTER, rest, font(12.0), p.text3);
+            }
+            _ => {}
+        }
         ui.add_space(8.0);
         if editing {
             w::dialog_buttons(ui, p, &[("Save", true), ("Delete", false), ("Cancel", false)], problem.is_none())
@@ -852,9 +1096,12 @@ fn form_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
         }
     });
     if let Some(pos) = sound_click {
+        f.list = None;
         super::sounds::open(app, pos, super::sounds::Target::AlarmForm, &f.a.sound, true);
     }
-    let popup = super::sounds::is_open(app);
+    let list_was_open = f.list.is_some();
+    time_list(ui.ctx(), p, &mut f);
+    let popup = super::sounds::is_open(app) || list_was_open;
     let esc = ui.input(|i| i.key_pressed(egui::Key::Escape)) && !popup;
     let enter = ui.input(|i| i.key_pressed(egui::Key::Enter)) && problem.is_none() && !popup;
     match pick {
@@ -867,6 +1114,81 @@ fn form_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
         Some(_) => close_form(app),
         None if esc => close_form(app),
         None => app.alarms.form = Some(f),
+    }
+}
+
+fn apply_parsed(f: &mut Form, got: &Parsed) {
+    if let Some((h, m)) = got.time {
+        f.a.hour = h;
+        f.a.minute = m;
+    }
+    if let Some(rep) = got.repeat {
+        f.a.repeat = rep;
+        if rep == Repeat::Days {
+            f.a.days = got.days;
+        }
+    }
+    if let Some((mo, d)) = got.date {
+        let today = calendar::today();
+        let mo = if mo == 0 { f.a.date[1].clamp(1, 12) as u32 } else { mo };
+        let mut y = today.year();
+        if f.a.repeat == Repeat::Date && NaiveDate::from_ymd_opt(y, mo, d).is_some_and(|x| x < today) {
+            y += 1;
+        }
+        f.a.date = [y, mo as i32, d as i32];
+        f.month = NaiveDate::from_ymd_opt(y, mo, 1).unwrap_or(f.month);
+    }
+}
+
+/// The list of times (every 15 minutes) under the time box.
+fn time_list(ctx: &egui::Context, p: &Palette, f: &mut Form) {
+    let Some((anchor, scrolled)) = f.list else { return };
+    let rect = Rect::from_min_size(anchor.left_bottom() + vec2(0.0, 4.0), vec2(anchor.width(), 280.0));
+    let cur = (f.a.hour, f.a.minute);
+    let mut picked = None;
+    egui::Area::new(Id::new("alm-times")).fade_in(false).order(egui::Order::Debug).fixed_pos(rect.min).show(ctx, |ui| {
+        let painter = ui.painter().clone();
+        for k in 1..=8 {
+            painter.rect_filled(rect.expand(k as f32).translate(vec2(0.0, k as f32)), w::r(8 + k), Color32::from_black_alpha(10));
+        }
+        painter.rect_filled(rect, w::r(8), p.flyout);
+        painter.rect_stroke(rect, w::r(8), Stroke::new(1.0, p.flyout_border), StrokeKind::Inside);
+        ui.interact(rect, Id::new("alm-times-bg"), Sense::click());
+        let lr = rect.shrink(4.0);
+        let mut lui = ui.new_child(egui::UiBuilder::new().max_rect(lr));
+        lui.set_clip_rect(lr);
+        let mut sa = egui::ScrollArea::vertical().id_salt("alm-times-list").auto_shrink([false, false]);
+        if !scrolled {
+            let k = (cur.0 * 4 + cur.1 / 15) as f32;
+            sa = sa.vertical_scroll_offset((k * 32.0 - 4.0 * 32.0).max(0.0));
+        }
+        sa.show(&mut lui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for k in 0..96u32 {
+                let (h, m) = (k / 4, (k % 4) * 15);
+                let (r, resp) = ui.allocate_exact_size(vec2(lr.width() - 10.0, 32.0), Sense::click());
+                if (h, m) == cur {
+                    ui.painter().rect_filled(r, w::r(5), p.accent.gamma_multiply(if p.dark { 0.16 } else { 0.12 }));
+                    ui.painter().rect_filled(Rect::from_center_size(pos2(r.left() + 2.5, r.center().y), vec2(3.0, 16.0)), w::r(2), p.accent);
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(r, w::r(5), p.hover);
+                }
+                ui.painter().text(pos2(r.left() + 14.0, r.center().y), Align2::LEFT_CENTER, hm(h, m), if (h, m) == cur { semi(14.0) } else { font(14.0) }, p.text);
+                if resp.clicked() {
+                    picked = Some((h, m));
+                }
+            }
+        });
+    });
+    f.list = Some((anchor, true));
+    let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|q| !rect.contains(q) && !anchor.contains(q)));
+    if let Some((h, m)) = picked {
+        f.a.hour = h;
+        f.a.minute = m;
+        f.text = hm(h, m);
+        f.list = None;
+    } else if outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        f.list = None;
     }
 }
 
@@ -1087,6 +1409,46 @@ mod tests {
 
     fn at(d: NaiveDate, h: u32, m: u32) -> i64 {
         local_ms(d, h, m).unwrap()
+    }
+
+    #[test]
+    fn typed_times() {
+        let t = |s: &str| parse_when(s, true, false);
+        assert_eq!(t("10:32pm").time, Some((22, 32)));
+        assert_eq!(t("10:32 PM").time, Some((22, 32)));
+        assert_eq!(t("10.32 p.m.").time, Some((22, 32)));
+        assert_eq!(t("6pm").time, Some((18, 0)));
+        assert_eq!(t("630p").time, Some((18, 30)));
+        assert_eq!(t("12am").time, Some((0, 0)));
+        assert_eq!(t("12pm").time, Some((12, 0)));
+        assert_eq!(t("noon").time, Some((12, 0)));
+        assert_eq!(t("18:30").time, Some((18, 30)));
+        assert_eq!(t("0730").time, Some((7, 30)));
+        assert_eq!(t("7").time, Some((7, 0)));
+        assert_eq!(parse_when("7", true, true).time, Some((19, 0)));
+        assert_eq!(parse_when("7:15", false, true).time, Some((7, 15)));
+        assert_eq!(t("13pm").time, None);
+        assert_eq!(t("10:75").time, None);
+        assert_eq!(t("10:3").time, None);
+        assert_eq!(t("").time, None);
+        let w = t("6pm every weekday");
+        assert_eq!((w.time, w.repeat, w.days), (Some((18, 0)), Some(Repeat::Days), WEEKDAYS));
+        let w = t("10:32pm everyday");
+        assert_eq!((w.time, w.repeat, w.days), (Some((22, 32)), Some(Repeat::Days), EVERY_DAY));
+        let w = t("10:32pm every day");
+        assert_eq!((w.repeat, w.days), (Some(Repeat::Days), EVERY_DAY));
+        assert_eq!(t("7am mon wed fri").days, 0b10101);
+        assert_eq!(t("7:15 Tuesdays and Thursdays").days, 0b01010);
+        let w = t("gym at 6pm on weekends");
+        assert_eq!((w.time, w.days), (Some((18, 0)), WEEKEND));
+        let w = t("9am dec 25");
+        assert_eq!((w.time, w.repeat, w.date), (Some((9, 0)), Some(Repeat::Date), Some((12, 25))));
+        let w = t("8pm every year on mar 3");
+        assert_eq!((w.time, w.repeat, w.date), (Some((20, 0)), Some(Repeat::Yearly), Some((3, 3))));
+        let w = t("every month on the 1st 10am");
+        assert_eq!((w.time, w.repeat, w.date), (Some((10, 0)), Some(Repeat::Monthly), Some((0, 1))));
+        let w = t("6pm");
+        assert_eq!((w.repeat, w.days), (None, 0));
     }
 
     #[test]

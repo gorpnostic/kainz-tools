@@ -186,7 +186,11 @@ key**. Dropping a QR picture or an export file on the page imports it.
 
 ## Alarms and sounds
 
-**Alarms > Add an alarm** sets a time, a name and how it repeats: **Once**, **Days** (any weekdays, with
+**Alarms > Add an alarm** opens with the time box ready: type the time the way you'd say it (`10:32pm`,
+`6pm`, `18:30`, `noon`) and, if you like, when it repeats (`6pm weekdays`, `10:32pm every day`, `7am mon wed
+fri`, `9am dec 25`, `8pm every year on mar 3`), then press Enter. The arrow in the box lists times every 15
+minutes to click instead, and AM / PM sits next to it. Times follow the 12h / 24h switch on the Time page.
+The rest of the editor shows and fine-tunes what you typed: a name, and how it repeats: **Once**, **Days** (any weekdays, with
 Every day / Weekdays / Weekends shortcuts), a **Date**, **Monthly** (same day each month, the last day in
 short months) or **Yearly**. Each alarm has its own sound and snooze length; right-click a card to edit,
 duplicate or delete it. Once and Date alarms switch themselves off after ringing.
@@ -282,7 +286,7 @@ cargo build --release
   (writes every built-in sound to `KT_SOUNDS_OUT`), `decode_live` (decodes the file in `KT_DECODE_IN`).
 - **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
-  frames]`. `--demo` fills pages with made-up data, `--setup N` opens the setup wizard at step N (0-5),
+  frames]`. `--demo` fills pages with made-up data (24-hour clock; `KT_H12=1` for 12-hour), `--setup N` opens the setup wizard at step N (0-5),
   `--input "c x,y; w 10; t text; k ctrl+K"` drives the hidden window with synthetic clicks, keys and
   typing. Screenshot and `--demo` runs never run winget: Apps jobs only queue. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
 - **Release build:** `pwsh tools\release.ps1` builds an exe with no local paths in it (a plain release build

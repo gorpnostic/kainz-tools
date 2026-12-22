@@ -292,7 +292,7 @@ pub fn text_box(
     hint: &str,
     leading_glyph: Option<&str>,
 ) -> Response {
-    text_box_ex(ui, p, rect, id, text, hint, leading_glyph, false)
+    text_box_ex(ui, p, rect, id, text, hint, leading_glyph, false, 14.0, 0.0)
 }
 
 /// `text_box` in its own child Ui, so it doesn't move the parent's layout cursor (for boxes inside a row that was
@@ -302,9 +302,24 @@ pub fn text_box_at(ui: &mut Ui, p: &Palette, rect: Rect, id: Id, text: &mut Stri
     text_box(&mut cu, p, rect, id, text, hint, None)
 }
 
+/// Selects everything in a text box (call after drawing it).
+pub fn select_all(ctx: &egui::Context, id: Id, text: &str) {
+    if let Some(mut st) = egui::TextEdit::load_state(ctx, id) {
+        let n = text.chars().count();
+        st.cursor.set_char_range(Some(egui::text_selection::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(n))));
+        st.store(ctx, id);
+    }
+}
+
+/// `text_box_at` with its own font size and room kept free on the right (the alarm editor's time box).
+pub fn text_box_sized(ui: &mut Ui, p: &Palette, rect: Rect, id: Id, text: &mut String, hint: &str, size: f32, pad_right: f32) -> Response {
+    let mut cu = ui.new_child(egui::UiBuilder::new().max_rect(rect.expand(2.0)));
+    text_box_ex(&mut cu, p, rect, id, text, hint, None, false, size, pad_right)
+}
+
 /// A text box that shows dots instead of what's typed (API keys, secrets).
 pub fn secret_box(ui: &mut Ui, p: &Palette, rect: Rect, id: Id, text: &mut String, hint: &str) -> Response {
-    text_box_ex(ui, p, rect, id, text, hint, None, true)
+    text_box_ex(ui, p, rect, id, text, hint, None, true, 14.0, 0.0)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -317,6 +332,8 @@ fn text_box_ex(
     hint: &str,
     leading_glyph: Option<&str>,
     password: bool,
+    size: f32,
+    pad_right: f32,
 ) -> Response {
     let focused = ui.memory(|m| m.has_focus(id));
     let hovered = ui.rect_contains_pointer(rect);
@@ -360,6 +377,7 @@ fn text_box_ex(
         },
     );
     let mut inner = rect.shrink2(vec2(11.0, 0.0));
+    inner.max.x -= pad_right;
     if let Some(g) = leading_glyph {
         ui.painter().text(
             pos2(rect.left() + 18.0, rect.center().y),
@@ -374,9 +392,9 @@ fn text_box_ex(
         .id(id)
         .password(password)
         .frame(egui::Frame::NONE)
-        .font(font(14.0))
+        .font(font(size))
         .text_color(p.text)
-        .hint_text(egui::RichText::new(hint).color(p.text2).font(font(14.0)))
+        .hint_text(egui::RichText::new(hint).color(p.text2).font(font(size)))
         .vertical_align(egui::Align::Center)
         .desired_width(inner.width());
     ui.put(inner, te)

@@ -1118,8 +1118,8 @@ fn alarms_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
             ui.painter().rect_filled(row, w::r(5), p.hover);
         }
         let ink = if a.on { p.text } else { p.text3 };
-        ui.painter().text(pos2(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, alarms::hm(a.hour, a.minute), light(24.0), ink);
-        let tx = row.left() + 82.0;
+        alarms::big_time(ui.painter(), pos2(row.left() + 6.0, row.center().y), a.hour, a.minute, 24.0, ink);
+        let tx = row.left() + if alarms::h12() { 100.0 } else { 82.0 };
         let clip = ui.painter().with_clip_rect(Rect::from_min_max(row.min, pos2(row.right() - 54.0, row.bottom())));
         clip.text(pos2(tx, row.center().y - 8.0), Align2::LEFT_CENTER, if a.name.is_empty() { "Alarm" } else { &a.name }, semi(13.0), ink);
         let sub = if a.on && a.next > now { format!("{}  \u{00B7}  {}", alarms::describe(a), alarms::until(a.next, now)) } else { alarms::describe(a) };

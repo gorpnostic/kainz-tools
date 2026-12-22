@@ -62,7 +62,7 @@ pub fn seed(app: &mut App) {
         weather::Place { name: "London".into(), region: "England, United Kingdom".into(), lat: 51.5072, lon: -0.1276, here: false, tz: "Europe/London".into(), fc: Some(london) },
     ];
     app.s.clock.cities = [3usize, 1, 0, 6, 4, 2].iter().map(|k| super::clock::quick_place(*k)).collect();
-    app.s.clock.h12 = Some(false);
+    app.s.clock.h12 = Some(std::env::var("KT_H12").is_ok_and(|v| v == "1"));
     app.s.weather.fahrenheit = Some(false);
 }
 
