@@ -291,15 +291,21 @@ then a check mark, or a ! when a step failed.
 
 ## Your profile
 
-**Profile** on Calories, or **Settings > Your profile**: birthday, sex, height, weight, goal weight, aim, activity,
-diet and foods to avoid. Everything is optional and stays in `state.json` on this PC. It is used for:
+Your name at the top of the sidebar opens **Profile**: name, birthday, sex, height, weight and goal weight, aim,
+activity, diet, foods to avoid, wake-up and bed time, workouts a week, and units (lb/kg, °F/°C, 12/24-hour). First-run
+setup asks for the basics too. Everything is optional, saves by itself and stays in `state.json` on this PC.
 
-- the daily calorie goal (Mifflin-St Jeor) and water goal, which follow each weigh-in while **Use as my daily goals** is on;
-- BMI, the healthy weight range, an easy cardio heart rate and the weeks left to your goal weight;
-- the Body weight tile in Fitness, your birthday in Calendar and the Home greeting;
-- Ask AI, which reads it (diet, allergies, goals) when you ask it for food or workout ideas.
+| Used in | For |
+|---|---|
+| Fitness | workouts done out of your weekly goal, distance to your goal weight, lifts against your own weight, easy cardio heart rate, calories burned |
+| Calories | the daily calorie goal (Mifflin-St Jeor) and water goal, following each weigh-in while **Use as my daily goals** is on |
+| Calendar, Home | your birthday, the greeting, "Bed in 40 min" in the last hour before bedtime |
+| Alarms | new alarms start at your wake-up time; **Add alarm** makes a weekday one |
+| Weather, Time | units |
+| Ask AI | diet, allergies, goals and routine, when you ask it something they matter for |
 
-Under 18 the goal never drops below what keeps your weight, and BMI is only shown from 20.
+Under 18 the calorie goal never drops below what keeps your weight, and BMI is only shown from 20. A calorie goal you
+set by hand is left alone unless you turn the switch on.
 
 ## Calories
 
@@ -416,7 +422,7 @@ cargo build --release
   Home's sky in `--demo` runs.
 - **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
-  frames]`. `--demo` fills pages with made-up data (24-hour clock; `KT_H12=1` for 12-hour), `--setup N` opens the setup wizard at step N (0-5),
+  frames]`. `--demo` fills pages with made-up data (24-hour clock; `KT_H12=1` for 12-hour), `--setup N` opens the setup wizard at step N (0-6),
   `--input "c x,y; w 10; t text; k ctrl+K"` drives the hidden window with synthetic clicks, keys and
   typing. Screenshot and `--demo` runs never run winget: Apps jobs only queue. `--page home --tab 8` (or `9`) lays out every widget at its smallest (or default) size, for checking cramped layouts; `--page overlays --tab 0/1/2` is the Overlays page (none selected / one selected / empty). `--overlay-test --demo --page overlays --tab 0` (no `--shot`) opens real overlay windows parked off-screen at x = -9000, next to a running copy, to capture with `PrintWindow`. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
 - **Ask AI:** `--ask 1..6` opens the bar in a screenshot run (1 empty, 2 a chat, 3 the picker, 4 an error,

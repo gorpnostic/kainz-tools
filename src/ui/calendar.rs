@@ -166,7 +166,7 @@ pub fn between(a: NaiveDate, b: NaiveDate, holiday: impl Fn(NaiveDate) -> bool) 
 }
 
 impl Event {
-    fn on(&self, d: NaiveDate) -> bool {
+    pub fn on(&self, d: NaiveDate) -> bool {
         let [y, m, dd] = self.ymd;
         if self.yearly {
             d.year() >= y && d.month() as i32 == m && (d.day() as i32 == dd || (m == 2 && dd == 29 && d.day() == 28 && days_in_month(d) == 28))

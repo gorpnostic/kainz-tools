@@ -490,7 +490,8 @@ pub fn tile_line(app: &App) -> String {
     }
     let today = super::calendar::today();
     let n = app.s.fitness.history.iter().filter(|wk| local_day(wk.start) >= week_start(today)).count();
-    if n == 0 { "Start a workout or log a run".into() } else { format!("{} this week", plural(n, "workout")) }
+    let goal = app.s.profile.weekly as usize;
+    if goal > 0 { format!("{n} of {goal} workouts this week") } else if n == 0 { "Start a workout or log a run".into() } else { format!("{} this week", plural(n, "workout")) }
 }
 
 // ---------------------------------------------------------------- page
@@ -637,7 +638,9 @@ fn overview_body(app: &mut App, ui: &mut Ui, p: &Palette, wd: f32, st: &Stats) {
     // ---- stat tiles
     let tw = (wd - 3.0 * gap) / 4.0;
     let tile = |i: usize| Rect::from_min_size(pos2(area.left() + i as f32 * (tw + gap), area.top()), vec2(tw, 108.0));
-    stat_tile(ui, p, tile(0), "This week", &st.week_n.to_string(), if st.week_n == 1 { "workout" } else { "workouts" }, &if st.week_vol > 0.0 { format!("{} min \u{00B7} {} {} lifted", st.week_min.round(), thousands(to_disp(st.week_vol, lb)), unit(lb)) } else if st.week_n > 0 { format!("{} min of cardio", st.week_min.round()) } else { "Nothing yet this week".to_string() }, None);
+    let goal = app.s.profile.weekly;
+    let of = if goal > 0 { format!("of {goal} workouts") } else if st.week_n == 1 { "workout".into() } else { "workouts".into() };
+    stat_tile(ui, p, tile(0), "This week", &st.week_n.to_string(), &of, &if st.week_vol > 0.0 { format!("{} min \u{00B7} {} {} lifted", st.week_min.round(), thousands(to_disp(st.week_vol, lb)), unit(lb)) } else if st.week_n > 0 { format!("{} min of cardio", st.week_min.round()) } else { "Nothing yet this week".to_string() }, None);
     let streak_sub = if st.streak == 0 { "Work out this week to start one".to_string() } else { "in a row with a workout".to_string() };
     stat_tile(ui, p, tile(1), "Streak", &st.streak.to_string(), if st.streak == 1 { "week" } else { "weeks" }, &streak_sub, None);
     let ws = &app.s.fitness.weights;
@@ -919,6 +922,11 @@ fn bests_card(app: &App, ui: &mut Ui, p: &Palette, r: Rect, bests: &[(String, Se
         let y = r.top() + 48.0 + i as f32 * 44.0;
         let bw = bodyweight(ex) && s.kg == 0.0;
         let set = if bw { format!("{} reps", s.reps.round()) } else { format!("{} \u{00D7} {}", fmt_w(s.kg, lb), s.reps.round()) };
+        // against your own weight, for lifts of at least half of it
+        let set = match body_kg(app) {
+            Some(kg) if !bw && s.kg >= kg * 0.5 => format!("{set} \u{00B7} {:.1}\u{00D7} your weight", s.kg / kg),
+            _ => set,
+        };
         ui.painter().text(pos2(r.left() + 18.0, y + 12.0), Align2::LEFT_CENTER, ex, semi(13.0), p.text);
         ui.painter().text(pos2(r.left() + 18.0, y + 30.0), Align2::LEFT_CENTER, set, font(12.0), p.text2);
         if !bw {
@@ -1368,6 +1376,7 @@ fn cardio_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
     let Some(mut f) = app.fitness.cardio.take() else { return };
     let lb = lbs(app);
     let kg = body_kg(app).unwrap_or(70.0);
+    let easy = super::profile::age(app).map(super::profile::zone_text);
     let mut out = None;
     w::dialog(ui.ctx(), p, "Log cardio", 500.0, |ui| {
         let x0 = ui.max_rect().left() + 24.0;
@@ -1391,7 +1400,11 @@ fn cardio_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
             ui.add_space(10.0);
             ch
         };
+        let top = ui.cursor().top();
         field(ui, "Time", &mut f.c.mins, "min", "fit-c-min", 0);
+        if let Some(z) = &easy {
+            ui.painter().text(pos2(x0 + fw, top + 16.0), Align2::RIGHT_CENTER, format!("Easy pace {z}"), font(12.0), p.text3);
+        }
         field(ui, "Distance", &mut f.dist, if lb { "mi (optional)" } else { "km (optional)" }, "fit-c-dist", 2);
         if f.auto {
             f.c.kcal = (CARDIO[f.c.kind].1 * kg * f.c.mins / 60.0).round();

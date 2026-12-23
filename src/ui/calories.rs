@@ -453,10 +453,6 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     if cards::icon_text_button(ui, &p, gb, Id::new("cal-goal"), glyph::SETTINGS, "Goal", false) {
         open_goal(app);
     }
-    let gb = Rect::from_min_size(pos2(gb.left() - 8.0 - 100.0, gb.top()), vec2(100.0, 32.0));
-    if cards::icon_text_button(ui, &p, gb, Id::new("cal-prof"), super::profile::GLYPH, "Profile", false) {
-        super::profile::open(app);
-    }
     let nx = Rect::from_min_size(pos2(gb.left() - 16.0 - 34.0, gb.top()), vec2(34.0, 32.0));
     let tb = Rect::from_min_size(pos2(nx.left() - 4.0 - 74.0, gb.top()), vec2(74.0, 32.0));
     let pv = Rect::from_min_size(pos2(tb.left() - 4.0 - 34.0, gb.top()), vec2(34.0, 32.0));
@@ -1166,6 +1162,8 @@ fn goal_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
             c.water_goal = f.water as u32;
             c.count_exercise = f.count_exercise;
             c.worked_out = f.calc && you.is_some();
+            app.s.profile.drive = Some(f.calc);
+            let c = &mut app.s.calories;
             c.body.activity = f.activity;
             c.body.aim = f.aim;
             super::profile::refresh(app);
@@ -1238,14 +1236,9 @@ pub fn demo(app: &mut App, tab: usize) {
             app.calories.add = Some(a);
         }
         3 => open_goal(app),
-        5 => super::profile::open(app),
         6 => {
             app.s.profile = Default::default();
             app.s.calories.worked_out = false;
-        }
-        7 => {
-            demo(app, 6);
-            super::profile::open(app);
         }
         4 => app.calories.day = Some(today() - Duration::days(2)),
         _ => {}

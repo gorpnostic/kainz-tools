@@ -366,6 +366,7 @@ fn greeting(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
 fn your_day(app: &App) -> Vec<String> {
     use chrono::{Local, TimeZone, Timelike};
     let mut out = Vec::new();
+    out.extend(crate::ui::profile::bed_soon(app));
     let today = calendar::today();
     if let Some((date, title, _)) = calendar::upcoming(app, 1, 3).into_iter().next() {
         out.push(match (date - today).num_days() {

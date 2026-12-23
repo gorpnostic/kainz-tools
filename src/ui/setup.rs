@@ -11,7 +11,7 @@ use crate::theme::{font, glyph, icon, light, semi, Palette};
 use egui::{pos2, vec2, Align2, Color32, Id, Rect, Sense, Stroke, StrokeKind, Ui};
 use std::sync::Mutex;
 
-const STEPS: [&str; 6] = ["Welcome", "What you do", "Tools", "Calendars", "Extras", "Done"];
+const STEPS: [&str; 7] = ["Welcome", "About you", "What you do", "Tools", "Calendars", "Extras", "Done"];
 const GOOD: Color32 = Color32::from_rgb(0x6C, 0xCB, 0x5F);
 const WARN: Color32 = Color32::from_rgb(0xF2, 0xA3, 0x3A);
 
@@ -58,7 +58,7 @@ impl State {
     }
     /// Steps that apply: Calendars only when the Calendar is picked.
     fn skip(&self, step: usize) -> bool {
-        step == 3 && !self.picked(Page::Calendar)
+        step == 4 && !self.picked(Page::Calendar)
     }
 }
 
@@ -94,7 +94,7 @@ pub fn show(app: &mut App, ui: &mut Ui, area: Rect) {
         _ => "Next",
     };
     let nb = Rect::from_min_size(pos2(foot.right() - 160.0, foot.top()), vec2(160.0, 40.0));
-    let next = cards::button_at(ui, &p, nb, Id::new("su-next"), next_label, true, !(st.step == 2 && st.count() == 0));
+    let next = cards::button_at(ui, &p, nb, Id::new("su-next"), next_label, true, !(st.step == 3 && st.count() == 0));
     let mut back = false;
     if pos > 0 && !last {
         let bb = Rect::from_min_size(pos2(nb.left() - 8.0 - 110.0, foot.top()), vec2(110.0, 40.0));
@@ -120,13 +120,17 @@ pub fn show(app: &mut App, ui: &mut Ui, area: Rect) {
     bui.multiply_opacity(e);
     egui::ScrollArea::vertical().id_salt(("setup", st.step)).auto_shrink([false, false]).show(&mut bui, |ui| match st.step {
         0 => welcome(app, &mut st, ui, cw),
-        1 => presets(app, &mut st, ui, cw),
-        2 => tools(app, &mut st, ui, cw),
-        3 => {
+        1 => {
+            heading(ui, &p, "About you", "All optional. Your age, body and routine set your calorie goal, workouts, alarms and units across the app. It stays on this PC, and it's on the Profile page later.");
+            super::profile::setup_step(app, ui, cw);
+        }
+        2 => presets(app, &mut st, ui, cw),
+        3 => tools(app, &mut st, ui, cw),
+        4 => {
             heading(ui, &p, "Connect a calendar", "Show your Google Calendar or Cal.com bookings next to your own events. You bring your own keys; KainzTools only reads.");
             connections(app, ui, cw);
         }
-        4 => {
+        5 => {
             heading(ui, &p, "Extras", "A couple of tools work better with a free helper app. Install them now or any time from Settings.");
             let only: Vec<&str> = extras::EXTRAS.iter().filter(|x| (x.id == "ffmpeg" && st.picked(Page::Convert)) || (x.id == "everything" && st.picked(Page::Find))).map(|x| x.id).collect();
             extras_panel(app, ui, cw, Some(&only));
@@ -137,13 +141,16 @@ pub fn show(app: &mut App, ui: &mut Ui, area: Rect) {
     });
 
     // ---- moving between steps
-    let ctx_enter = ctx.input(|i| i.key_pressed(egui::Key::Enter)) && ctx.memory(|m| m.focused().is_none()) && st.step != 2;
+    let ctx_enter = ctx.input(|i| i.key_pressed(egui::Key::Enter)) && ctx.memory(|m| m.focused().is_none()) && st.step != 3;
     if next || (ctx_enter && st.step == 0) {
         if last {
             finish(app, st);
             return;
         }
-        if st.step == 1 && !st.picks_by_hand {
+        if st.step == 0 {
+            app.s.user_name = st.name.trim().to_string();
+        }
+        if st.step == 2 && !st.picks_by_hand {
             // the presets decide the tool list; none picked = everything
             let any = st.presets.iter().any(|b| *b);
             st.picks = Page::NAV.iter().map(|pg| !pg.hideable() || !any || PRESETS.iter().zip(&st.presets).any(|(pr, on)| *on && pr.pages.contains(pg))).collect();

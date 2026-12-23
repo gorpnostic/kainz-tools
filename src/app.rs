@@ -34,13 +34,14 @@ pub enum Page {
     Disk,
     Apps,
     Auth,
+    Profile,
     Settings,
 }
 
 impl Page {
     /// Home and Settings are always there; every other page can be hidden.
     pub fn hideable(self) -> bool {
-        !matches!(self, Page::Home | Page::Settings)
+        !matches!(self, Page::Home | Page::Profile | Page::Settings)
     }
     /// Home, then every group in order (the nav pane, Ctrl+1..9, search)
     pub const NAV: [Page; 26] = [Page::Home, Page::Weather, Page::Map, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays];
@@ -80,6 +81,7 @@ impl Page {
             Page::Disk => "Disk analyzer",
             Page::Apps => "Apps",
             Page::Auth => "Authenticator",
+            Page::Profile => "Profile",
             Page::Settings => "Settings",
         }
     }
@@ -111,6 +113,7 @@ impl Page {
             Page::Disk => "What fills your drives: list, grid, pie, treemap",
             Page::Apps => "Install, update and remove apps: Steam, Discord, Python and more",
             Page::Auth => "Two-factor sign-in codes, encrypted on this PC",
+            Page::Profile => "You: birthday, body, goals, diet, routine, units",
             Page::Settings => "Theme, hotkeys, sound",
         }
     }
@@ -141,6 +144,7 @@ impl Page {
             Page::Disk => "disk analyzer space storage usage folder size treemap pie wiztree windirstat drive full",
             Page::Apps => "apps install uninstall update upgrade winget package manager software programs store steam discord epic ea python node obs chrome claude codex ninite",
             Page::Auth => "authenticator 2fa two factor two-step mfa totp hotp otp codes one-time password google authenticator proton aegis 2fas authy steam guard qr verification",
+            Page::Profile => "me you account name birthday age height weight goal bmi diet allergies avoid sleep wake bedtime units metric imperial",
             Page::Settings => "options preferences theme hotkey",
             Page::Home => "dashboard start widgets customize board",
         }
@@ -173,6 +177,7 @@ impl Page {
             Page::Disk => "\u{EDA2}",
             Page::Apps => "\u{ECAA}",
             Page::Auth => ui::auth::GLYPH,
+            Page::Profile => ui::profile::GLYPH,
             Page::Settings => glyph::SETTINGS,
         }
     }
@@ -186,6 +191,7 @@ impl Page {
             Page::Timer => Color32::from_rgb(0xF2, 0xA3, 0x3A),
             Page::Alarms => Color32::from_rgb(0xF0, 0x6E, 0x5A),
             Page::Fitness => ui::fitness::hue(),
+            Page::Profile => ui::profile::hue(),
             Page::Calories => ui::calories::hue(),
             Page::Overlays => ui::overlays::hue(),
             Page::Stopwatch => Color32::from_rgb(0x4C, 0xC2, 0xA0),
@@ -217,7 +223,7 @@ impl Page {
     }
     pub fn from_name(s: &str) -> Option<Page> {
         let s = s.to_ascii_lowercase();
-        Page::NAV.iter().chain([Page::Settings].iter()).copied().find(|p| p.slug() == s)
+        Page::NAV.iter().chain([Page::Profile, Page::Settings].iter()).copied().find(|p| p.slug() == s)
     }
     pub fn slug(self) -> &'static str {
         match self {
@@ -247,6 +253,7 @@ impl Page {
             Page::Disk => "disk",
             Page::Apps => "apps",
             Page::Auth => "authenticator",
+            Page::Profile => "profile",
             Page::Settings => "settings",
         }
     }
@@ -767,7 +774,7 @@ impl App {
         }
         self.page = p;
         self.menu = None;
-        if p != Page::Settings {
+        if !matches!(p, Page::Profile | Page::Settings) {
             self.s.last_page = p;
         }
     }
@@ -1038,6 +1045,7 @@ impl App {
             Page::Disk => ui::disk::show(self, &mut cui, content),
             Page::Apps => ui::apps::show(self, &mut cui, content),
             Page::Auth => ui::auth::show(self, &mut cui, content),
+            Page::Profile => ui::profile::show(self, &mut cui, content),
             Page::Settings => ui::settings::show(self, &mut cui, content),
         }
         // title bar last so its search results flyout sits above the page
@@ -1047,7 +1055,6 @@ impl App {
         ui::ask::show(self, &ctx, full);
         ui::alarms::banner(self, &ctx, full);
         ui::sounds::show(self, &ctx);
-        ui::profile::dialog(self, &ctx);
         self.menu_pick = None;
         if let Some(mut menu) = self.menu.take() {
             let (picked, close) = w::show_menu(&ctx, &p, &mut menu);
@@ -1224,7 +1231,7 @@ impl App {
                     None
                 }
             };
-            let mut ranked: Vec<(u8, Page)> = Page::NAV.iter().chain([Page::Settings].iter()).filter(|pg| self.shown(**pg)).filter_map(|pg| rank(pg).map(|r| (r, *pg))).collect();
+            let mut ranked: Vec<(u8, Page)> = Page::NAV.iter().chain([Page::Profile, Page::Settings].iter()).filter(|pg| self.shown(**pg)).filter_map(|pg| rank(pg).map(|r| (r, *pg))).collect();
             ranked.sort_by_key(|(r, _)| *r);
             let hits: Vec<Page> = ranked.into_iter().take(8).map(|(_, pg)| pg).collect();
             if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
@@ -1321,16 +1328,25 @@ impl App {
             self.s.nav_open = !self.s.nav_open;
         }
         let mut clicked = None;
+        // you, beside the menu button (folded: the first row of the list)
+        if open {
+            let r = Rect::from_min_max(pos2(hb.right() + 4.0, hb.top()), pos2(rect.right() - 4.0, hb.bottom()));
+            if self.nav_me(ui, &p, r, true) {
+                clicked = Some(Page::Profile);
+            }
+        }
         let mut sel_y = None;
         // the list: Home, a divider, then the groups under small captions (foldable); Settings sits apart at the
         // bottom. It scrolls when it doesn't fit.
         let list = Rect::from_min_max(pos2(rect.left(), rect.top() + 42.0), pos2(rect.right(), rect.bottom() - 58.0));
         enum Row {
+            Me,
             Item(Page),
             Divider,
             Caption(&'static str, bool),
         }
-        let mut rows = vec![Row::Item(Page::Home), Row::Divider];
+        let mut rows = if open { Vec::new() } else { vec![Row::Me] };
+        rows.extend([Row::Item(Page::Home), Row::Divider]);
         for (name, pages) in Page::GROUPS {
             let shown: Vec<Page> = pages.iter().copied().filter(|pg| self.shown(*pg)).collect();
             if shown.is_empty() {
@@ -1346,7 +1362,7 @@ impl App {
             }
         }
         let row_h = |r: &Row| match r {
-            Row::Item(_) => 36.0,
+            Row::Item(_) | Row::Me => 36.0,
             Row::Divider => 13.0,
             Row::Caption(..) => 30.0,
         };
@@ -1363,6 +1379,15 @@ impl App {
         for row in &rows {
             let h = row_h(row);
             match row {
+                Row::Me => {
+                    let r = Rect::from_min_size(pos2(rect.left() + 4.0, y + 1.0), vec2(40.0, 34.0));
+                    if self.page == Page::Profile {
+                        sel_y = Some(r.center().y);
+                    }
+                    if self.nav_me(&mut lui, &p, r, false) {
+                        clicked = Some(Page::Profile);
+                    }
+                }
                 Row::Item(pg) => {
                     let ir = Rect::from_min_size(pos2(rect.left() + 4.0, y + 1.0), vec2(rect.width() - 8.0, 34.0));
                     if self.page == *pg {
@@ -1429,6 +1454,21 @@ impl App {
         if let Some(pg) = clicked {
             self.set_page(pg);
         }
+    }
+
+    /// Your picture and name, a door to the Profile page.
+    fn nav_me(&self, ui: &mut egui::Ui, p: &Palette, r: Rect, open: bool) -> bool {
+        let resp = ui.interact(r, Id::new("nav-me"), Sense::click());
+        if resp.hovered() || self.page == Page::Profile {
+            ui.painter().rect_filled(r, w::r(4), p.hover);
+        }
+        let name = self.s.user_name.trim();
+        ui::profile::avatar(ui.painter(), p, pos2(if open { r.left() + 18.0 } else { r.center().x }, r.center().y), 11.0, name);
+        if open {
+            let t = w::elide(ui.painter(), if name.is_empty() { "Your profile" } else { name }, font(14.0), r.width() - 48.0);
+            ui.painter().text(pos2(r.left() + 38.0, r.center().y - 1.0), Align2::LEFT_CENTER, t, font(14.0), p.text);
+        }
+        resp.on_hover_text("Your profile").clicked()
     }
 
     /// Live text on the right of a nav item (a running timer, the stopwatch).

@@ -26,14 +26,9 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     cards::page(app, ui, content, "Settings", |app, ui, wd| {
         let p = app.pal.clone();
         section(ui, &p, "You", true);
-        let r = card(ui, &p, wd, glyph::USERS, "Your name", "The Home greeting uses it. Stays on this PC", w::r(4));
-        let nr = Rect::from_min_size(pos2(r.right() - 24.0 - 260.0, r.center().y - 16.0), vec2(260.0, 32.0));
-        w::text_box(ui, &p, nr, Id::new("set-name"), &mut app.s.user_name, "Your name", None);
-        ui.advance_cursor_after_rect(r);
-        ui.add_space(4.0);
         let known = super::profile::line(app);
-        let sub = if known.is_empty() { "Birthday, height, weight, diet: for your calorie goal, Fitness, the calendar and Ask AI" } else { &known };
-        let r = card(ui, &p, wd, super::profile::GLYPH, "Your profile", sub, w::r(4));
+        let sub = if known.is_empty() { "Name, birthday, body, diet, routine and units, used across the app" } else { &known };
+        let r = card(ui, &p, wd, super::profile::GLYPH, if app.s.user_name.trim().is_empty() { "Your profile" } else { app.s.user_name.trim() }, sub, w::r(4));
         if cards::button_right(ui, &p, r, "set-profile", if app.s.profile.filled { "Edit" } else { "Fill it in" }, false) {
             super::profile::open(app);
         }

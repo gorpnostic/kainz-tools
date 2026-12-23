@@ -655,6 +655,12 @@ pub fn tile_line(app: &App) -> String {
     }
 }
 
+/// A new alarm: once, at your wake-up time (7:00 without one).
+fn blank(app: &App) -> Alarm {
+    let [hour, minute] = app.s.profile.wake.unwrap_or([7, 0]);
+    Alarm { hour, minute, repeat: Repeat::Once, ..Default::default() }
+}
+
 fn add_alarm(app: &mut App, mut a: Alarm) -> u64 {
     let id = app.s.alarms.next_id.max(1);
     app.s.alarms.next_id = id + 1;
@@ -670,7 +676,7 @@ fn add_alarm(app: &mut App, mut a: Alarm) -> u64 {
 pub fn set_from_words(app: &mut App, id: Option<u64>, words: Option<&str>, date: Option<NaiveDate>, name: Option<&str>, snooze: Option<u32>, on: Option<bool>) -> Result<u64, String> {
     let a = match id {
         Some(id) => app.s.alarms.list.iter().find(|a| a.id == id).cloned().ok_or(format!("There is no alarm with id {id}"))?,
-        None => Alarm { repeat: Repeat::Once, ..Default::default() },
+        None => blank(app),
     };
     let mut date = date;
     let mut f = Form { id, text: String::new(), list: None, focus: false, month: calendar::today(), a };

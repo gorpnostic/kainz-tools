@@ -63,12 +63,13 @@ fn table() -> Vec<(&'static str, bool, &'static str, &'static [&'static str], Va
         })),
         ("remove_workout", false, "Remove a workout by id.", &["id"], json!({ "id": id })),
         ("log_weight", false, "Log body weight.", &["weight"], json!({ "weight": num, "unit": { "type": "string", "enum": ["lb", "kg"] }, "date": date })),
-        ("profile", true, "Age, birthday, sex, height, weight, goal weight, aim, activity, diet, and what the user avoids (allergies, dislikes). Read it before suggesting food or workouts.", &[], json!({})),
+        ("profile", true, "Age, birthday, sex, height, weight, goal weight, aim, activity, workouts a week, diet, what the user avoids (allergies, dislikes), wake-up and bed time. Read it before suggesting food or workouts.", &[], json!({})),
         ("set_profile", false, "Change the user's profile. Only the fields you pass change; a calorie goal worked out from it follows.", &[], json!({
             "birthday": { "type": "string", "description": "YYYY-MM-DD" }, "sex": { "type": "string", "enum": ["male", "female"] }, "height_cm": num,
             "goal_weight": { "type": "number", "description": "0 clears it" }, "unit": { "type": "string", "enum": ["lb", "kg"], "description": "for goal_weight; default the user's" },
             "aim": { "type": "string", "enum": ["Lose", "Maintain", "Gain"] }, "activity": { "type": "string", "enum": calories::ACTIVITY.map(|a| a.0) },
-            "diet": { "type": "string", "enum": profile::DIETS }, "avoid": { "type": "string", "description": "the whole list, replaces what was there" }
+            "diet": { "type": "string", "enum": profile::DIETS }, "avoid": { "type": "string", "description": "the whole list, replaces what was there" },
+            "wake": { "type": "string", "description": "usual wake-up time, with am/pm" }, "bed": { "type": "string", "description": "usual bedtime, with am/pm" }, "workouts_a_week": { "type": "integer", "description": "target, 0 for none" }
         })),
         ("list_alarms", true, "All alarms with ids, when they repeat and when they ring next.", &[], json!({})),
         ("set_alarm", false, "Add an alarm, or change one (pass its id). For \"in 20 minutes\" use start_timer.", &[], json!({
@@ -92,7 +93,7 @@ fn table() -> Vec<(&'static str, bool, &'static str, &'static [&'static str], Va
         ("remove_widget", false, "Remove a widget by id.", &["id"], json!({ "id": id })),
         ("settings", true, "Current settings and the values they can take.", &[], json!({})),
         ("set_settings", false, "Change settings. Only the fields you pass change.", &[], json!({ "theme": text, "user_name": text, "size_percent": { "type": "integer", "description": "50-300" }, "volume": { "type": "integer", "description": "0-100" }, "always_on_top": { "type": "boolean" }, "show_tools": { "type": "array", "items": text }, "hide_tools": { "type": "array", "items": text } })),
-        ("open_page", false, "Show a page in KainzTools. Only when the user asks to see something.", &["page"], json!({ "page": { "type": "string", "enum": Page::NAV.iter().chain([&Page::Settings]).map(|p| p.slug()).collect::<Vec<_>>() } })),
+        ("open_page", false, "Show a page in KainzTools. Only when the user asks to see something.", &["page"], json!({ "page": { "type": "string", "enum": Page::NAV.iter().chain([&Page::Profile, &Page::Settings]).map(|p| p.slug()).collect::<Vec<_>>() } })),
         ("undo", false, "Undo a change an AI made here: the last one, or one by change_id.", &[], json!({ "id": id })),
     ]
 }
@@ -440,6 +441,7 @@ fn set_food_goal(app: &mut App, a: &Value) -> Res {
         }
         app.s.calories.goal = k.round();
         app.s.calories.worked_out = false;
+        app.s.profile.drive = Some(false);
         said.push(format!("{} kcal", fitness::thousands(k)));
     }
     if let Some(n) = int(a, "water_glasses") {
@@ -474,6 +476,7 @@ fn profile_json(app: &App) -> Value {
         "weight_unit": fitness::unit(lb),
         "aim": calories::AIMS[b.aim.min(2)].0, "activity": calories::ACTIVITY[b.activity.min(4)].0,
         "diet": profile::DIETS[s.diet.min(4)], "avoid": s.avoid,
+        "wake": s.wake.map(|t| format!("{:02}:{:02}", t[0], t[1])), "bed": s.bed.map(|t| format!("{:02}:{:02}", t[0], t[1])), "workouts_a_week": s.weekly,
         "goal_kcal": app.s.calories.goal, "goal_worked_out_from_profile": app.s.calories.worked_out,
     })
 }
@@ -520,6 +523,18 @@ fn set_profile(app: &mut App, a: &Value) -> Res {
         app.s.profile.diet = i;
         said.push(format!("diet: {}", profile::DIETS[i].to_lowercase()));
     }
+    for (k, pm) in [("wake", false), ("bed", true)] {
+        if let Some(t) = text(a, k) {
+            let (h, m) = alarms::parse_when(t, true, pm).time.ok_or(format!("{k}: a time like \"7:30 am\""))?;
+            let slot = if pm { &mut app.s.profile.bed } else { &mut app.s.profile.wake };
+            *slot = Some([h, m]);
+            said.push(format!("{} {h:02}:{m:02}", if pm { "bedtime" } else { "wakes up" }));
+        }
+    }
+    if let Some(n) = int(a, "workouts_a_week") {
+        app.s.profile.weekly = n.clamp(0, 14) as u32;
+        said.push(format!("{} workouts a week", app.s.profile.weekly));
+    }
     if let Some(t) = text(a, "avoid") {
         app.s.profile.avoid = t.chars().take(300).collect();
         said.push(if t.is_empty() { "nothing to avoid".into() } else { format!("avoids {t}") });
@@ -528,8 +543,8 @@ fn set_profile(app: &mut App, a: &Value) -> Res {
         return Err("Nothing to change; see profile".into());
     }
     app.s.profile.filled = true;
-    profile::refresh(app);
-    did(profile_json(app), format!("Profile: {}", said.join(", ")), Page::Calories)
+    profile::settle(app, false);
+    did(profile_json(app), format!("Profile: {}", said.join(", ")), Page::Profile)
 }
 
 // ---------------------------------------------------------------- fitness
