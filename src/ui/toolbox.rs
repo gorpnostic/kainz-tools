@@ -195,9 +195,11 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         let two = wdt > 820.0;
         let cw = if two { (wdt - 20.0) / 2.0 } else { wdt };
         let banner_h = 96.0;
-        let (area, _) = ui.allocate_exact_size(vec2(wdt, banner_h + 20.0 + if two { 4.0 * 270.0 - 20.0 } else { 8.0 * 270.0 - 20.0 }), Sense::hover());
+        let rx_h = super::rx::HEIGHT + 20.0;
+        let (area, _) = ui.allocate_exact_size(vec2(wdt, banner_h + 20.0 + rx_h + if two { 4.0 * 270.0 - 20.0 } else { 8.0 * 270.0 - 20.0 }), Sense::hover());
         ruler_banner(app, ui, Rect::from_min_size(area.min, vec2(wdt, banner_h)));
-        let top = area.top() + banner_h + 20.0;
+        super::rx::card(app, ui, Rect::from_min_size(pos2(area.left(), area.top() + banner_h + 20.0), vec2(wdt, super::rx::HEIGHT)));
+        let top = area.top() + banner_h + 20.0 + rx_h;
         let mut slots = Vec::new();
         for i in 0..8 {
             let (c, r) = if two { (i % 2, i / 2) } else { (0, i) };

@@ -332,6 +332,7 @@ pub struct Saved {
     pub fitness: ui::fitness::Saved,
     pub calories: ui::calories::Saved,
     pub overlays: ui::overlays::Saved,
+    pub rx: ui::rx::Saved,
     /// nav groups folded shut (their captions)
     pub nav_folded: Vec<String>,
     pub clipboard: ui::clipboard::Saved,
@@ -388,6 +389,7 @@ impl Default for Saved {
             fitness: Default::default(),
             calories: Default::default(),
             overlays: Default::default(),
+            rx: Default::default(),
             nav_folded: Vec::new(),
             clipboard: Default::default(),
             disk: Default::default(),
@@ -490,6 +492,7 @@ pub struct App {
     pub fitness: ui::fitness::State,
     pub calories: ui::calories::State,
     pub overlays: ui::overlays::State,
+    pub rx: ui::rx::State,
     /// how far the nav list is scrolled (when it's taller than the window)
     pub nav_scroll: f32,
     pub sound_popup: Option<ui::sounds::Popup>,
@@ -556,6 +559,7 @@ impl App {
             fitness: Default::default(),
             calories: Default::default(),
             overlays: Default::default(),
+            rx: Default::default(),
             nav_scroll: 0.0,
             sound_popup: None,
             auth: Default::default(),

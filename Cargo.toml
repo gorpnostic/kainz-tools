@@ -28,6 +28,8 @@ chrono-tz = "0.10.4"
 iana-time-zone = "0.1.65"
 png = "0.18"
 rqrr = "0.11.0"
+regex = "1"
+regex-syntax = "0.8"
 
 [dependencies.windows]
 version = "0.62"
