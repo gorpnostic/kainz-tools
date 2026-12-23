@@ -35,6 +35,12 @@ fn main() {
     log("main");
     let args: Vec<String> = std::env::args().collect();
     let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
+    // an empty KT_DATA would mean "the current folder": empty is the same as not set
+    for (k, v) in std::env::vars_os() {
+        if v.is_empty() && k.to_string_lossy().starts_with("KT") {
+            unsafe { std::env::remove_var(k) };
+        }
+    }
     let has = |k: &str| args.iter().any(|a| a == k);
     // the MCP server for AI apps: no window, talks to the running copy
     if has("--mcp") {
