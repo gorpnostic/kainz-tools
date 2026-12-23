@@ -295,6 +295,8 @@ Your name at the top of the sidebar opens **Profile**: name, birthday, sex, heig
 activity, diet, foods to avoid, wake-up and bed time, workouts a week, and units (lb/kg, °F/°C, 12/24-hour). First-run
 setup asks for the basics too. Everything is optional, saves by itself and stays in `state.json` on this PC.
 
+![Profile](docs/screenshots/profile.png)
+
 | Used in | For |
 |---|---|
 | Fitness | workouts done out of your weekly goal, distance to your goal weight, lifts against your own weight, easy cardio heart rate, calories burned |
