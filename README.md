@@ -43,18 +43,19 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 |---|---|
 | **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, two-factor codes, app updates, alarms, fitness and calories, action buttons that run your own steps, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
 | **Weather** | Current conditions, hourly and 10-day forecast, feels like, humidity, wind, UV, sun, pressure, visibility; several saved places |
+| **Map** | OpenStreetMap you can drag and zoom: search places or paste coordinates, drop pins, measure real distances (great circles, ellipsoid maths), "what's here?", dark map tiles in the dark theme |
 | **Time** | Your clock and world clocks with time offsets, day/night, and a "plan a time" slider that moves every clock |
 | **Calendar** | Month and year views, week numbers, your country's public holidays, your own events (yearly ones too), days between two dates, and synced Google Calendar / Cal.com events |
 | **Find** | Every file and folder as you type: name, path, size, date, real file icons, filters (documents, pictures, audio, video, archives, apps). Works on its own; uses Everything when it's running |
 | **Clipboard** | Everything you copy (text, images, files) with the app it came from; pin, search, copy again. Skips what password managers mark private |
-| **Color** | Screen color picker with magnifier, every format (HEX, RGB, HSL, OKLCH...), contrast checker, palettes, gradients, exports for CSS / GIMP / Aseprite |
+| **Color** | Screen color picker with magnifier, every format (HEX, RGB, HSL, OKLCH...), contrast checker, palettes, gradients, exports for CSS / GIMP / Aseprite, and a **Mixer** that mixes like real paint (spectral, blue + yellow = green), like light, or like a screen average, with the spectra drawn and a chromatography strip |
 | **Timers / Stopwatch** | Several countdowns at once, each with its own sound (even minimized), a stopwatch with laps; both keep running across restarts. **Ctrl+M** shrinks the app to a small always-on-top card |
 | **Alarms** | Alarms once, on chosen weekdays, on a date, monthly or yearly, each with its own sound and snooze; calendar events (birthdays...) can ring too. 16 built-in sounds plus your own files |
 | **Fitness** | Workout log like Strong / Hevy: start from a routine, check off sets (weight, reps, last time's numbers beside them) with an automatic rest timer; 55 exercises plus your own, cardio with estimated calories, body weight with a trend, an activity map, streaks and personal bests (estimated 1RM). lb or kg |
 | **Calories** | Food diary like MyFitnessPal: breakfast, lunch, dinner and snacks, ~130 common foods, your own foods, recent ones, and an online search of Open Food Facts; daily goal worked out from your body and activity (or set by hand), protein / carbs / fat, water, a 7-day chart, and workouts from Fitness added back |
 | **Calculator / Graphing** | Typed or clicked math with history, a scientific keypad, hex/binary; plot several functions with roots, extremes and intersections |
 | **Compressor** | Zip and unzip, shrink a video to a target size (Discord's 10 MB etc.), convert and resize images |
-| **Converter** | Length, mass, temperature, data, time, speed, area, volume and more |
+| **Converter** | Length (degrees of latitude / longitude too), mass, temperature, data, time, speed, area, volume and more; **Coordinates** reads any format (decimal, DMS, a Google Maps link) and shows it as DMS, DDM, UTM and a plus code, with distance and heading to a second point |
 | **Disk analyzer** | What fills a drive or folder: list, grid, pie, treemap and file types, scanned on every core |
 | **Authenticator** | Two-factor codes (TOTP, HOTP, Steam Guard) like Proton Authenticator: add accounts by scanning a QR code on screen, a QR picture, the clipboard or a typed setup key; import from Proton Authenticator, Aegis, 2FAS, Bitwarden and Google Authenticator. Click to copy (kept out of clipboard history), next code shown, hide-codes mode. Encrypted for your Windows account |
 | **Apps** | Install, update and uninstall 137 apps with winget: browsers, Steam / Epic / EA / Battle.net, Discord, Slack, OBS, Python, Node, VS Code, Claude Code, Codex and more. Pick several and they install one after another with live progress; packs (Gaming, Developer, Creator, Everyday, Game runtimes) select a set in one click |
@@ -63,7 +64,7 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 | **Speed test** | Download, upload, ping, jitter and loaded latency (bufferbloat grade) against Cloudflare, with history |
 | **Overlays** | Any dashboard widget as a tiny always-on-top card on your desktop: clock, system rings, CPU / GPU graphs, network, timers, weather and more. Drag them anywhere, small / medium / large, opacity, click-through; they don't steal focus, stay off the taskbar, hide during games and keep updating with the app in the tray |
 | **Input test** | Keyboard tester (full size, TKL, 75% and 60% layouts) with rollover and chatter checks; mouse tester with buttons, double-click check, clicks per second and polling rate |
-| **Toolbox** | Screen ruler and protractor, passwords, file hashes, UUIDs, Base64, Unix time, text tools, QR codes, dice |
+| **Toolbox** | Screen ruler and protractor, a **regex helper** (build a pattern from plain pieces, see what it means in English, test and replace live, copy it for JS / Python / C# / Rust), passwords, file hashes, UUIDs, Base64, Unix time, text tools, QR codes, dice |
 
 The sidebar groups the tools under **Today**, **Health**, **Tools** and **PC**: click a group's name to fold
 it (the page you're on stays visible), scroll the list when the window is short, and close it to an icon rail
@@ -270,6 +271,23 @@ then a check mark, or a ! when a step failed.
 - Notes, Quick math and Find files take focus when clicked so you can type; the rest never take it from the
   app you're in.
 
+## Map, coordinates and the color mixer
+
+- **Map:** drag to move, scroll to zoom, double-click to zoom in. Right-click a spot to drop a pin, measure
+  from it, copy its coordinates, look up what's there or open it in the Converter. The ruler button measures:
+  click points, the total and each leg show along great-circle lines (Vincenty's formula on WGS84, to the
+  millimetre). Tiles are cached in the data folder (`map\`) for 14 days, downloaded two at a time and only
+  for what's on screen, as the OpenStreetMap tile policy asks.
+- **Converter > Coordinates:** paste `48.8584, 2.2945`, `48°51'30"N 2°17'40"E`, `N 48 51.504 E 2 17.670` or a
+  Google Maps link. Every row copies on click; **Show on map** opens both points with the line between them.
+- **Color > Mixer:** up to six paints with parts. *Paint* turns each colour into a smooth reflectance
+  spectrum (Burns' LHTSS, 36 bands, D65 light) and mixes them with Kubelka-Munk, the model paint makers use,
+  weighting each paint by its luminance as a stand-in for tinting strength (like spectral.js). An unmixed
+  paint comes back exactly. *Light* adds lamps, *Screen average* is what most apps do. The chromatography
+  strip is a simulation: each pigment's travel (Rf) comes from where it absorbs light.
+- **Toolbox > Regex helper:** uses Rust's `regex` engine, so lookarounds and backreferences aren't
+  supported (it says so in plain words when you try one).
+
 ## Size (and Linux / Wine)
 
 **Settings > Size** scales text and controls (75-250%). **Ctrl+plus**, **Ctrl+minus** and **Ctrl+0** work
@@ -294,7 +312,9 @@ No accounts, no telemetry, no ads. KainzTools only goes online for what you ask 
 | What | Goes to | Sends |
 |---|---|---|
 | Weather | Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | the place you look up, or its coordinates |
-| "Use my location" place name | OpenStreetMap Nominatim | the coordinates from Windows location |
+| "Use my location" place name, Map's "What's here?" | OpenStreetMap Nominatim | the coordinates from Windows location, or the spot you right-clicked |
+| Map tiles | OpenStreetMap (`tile.openstreetmap.org`) | which map squares are on screen (so roughly where you're looking); cached for 14 days |
+| Map search | Open-Meteo geocoding | the place name you searched for (pasted coordinates never leave the PC) |
 | Public holidays | Nager.Date | your country code and the year |
 | Speed test | Cloudflare (`speed.cloudflare.com`) | test data, only when you start a test |
 | Network page | your router and 1.1.1.1 | ping (ICMP echo), only while the page is open |
@@ -347,7 +367,7 @@ cargo build --release
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
 - **Layout:** `src/main.rs` args + single instance · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
-  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`) · `sys/` Windows and
+  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`), `ui/map.rs` the Map (tile threads + cache), `ui/geo.rs` coordinate parsing / formats / UTM / plus codes / Vincenty, `ui/mixer.rs` the spectral paint mixer, `ui/rx.rs` the regex helper · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
   Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `sounds.rs` the built-in sound synths + Media Foundation decoding + playback, `alarm.rs` the thread that rings timers and alarms on time, `otp.rs` Authenticator codes + imports + QR + storage, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
@@ -398,11 +418,19 @@ screen, and hide-during-games with a real game.
 
 Size: 150% checked in a screenshot. The Wine detection and the Auto guess have not run under Wine here.
 
+Map, coordinates, mixer, regex: the maths has tests against outside references (Vincenty's own 1975 example
+to 1 cm, UTM against Snyder's USGS series to 1 cm, plus codes, every coordinate format both ways; every
+mixer spectrum reproduces its colour, blue + yellow paints green; every ready-made regex matches its sample).
+Tiles, search and fly-to ran live in screenshots, dark and light. Not tested by hand yet: dragging and wheel
+zoom on the real window, Windows location on the Map, and the chromatography animation (screenshots show
+its last frame).
+
 ## Ideas
 
 - Calendar: edit synced events, more providers (Outlook, iCal URL), import an .ics
 - Find: watch the disk between index refreshes (USN journal), drag results into other apps
-- Sens converter for games, regex tester, OCR snip
+- Sens converter for games, OCR snip
+- Map: routes (needs a routing service), GPX import, offline areas
 - Speed test: pick a server, a lighter test for metered connections
 - Disk analyzer: nested treemap, delete to recycle bin, compare two scans
 - Hardware: CPU temperature (needs a driver), AMD / Intel GPU details

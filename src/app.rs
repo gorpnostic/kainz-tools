@@ -618,7 +618,7 @@ impl App {
                         app.calc.second = true;
                     }
                 }
-                _ => app.s.color.tab = t.min(3),
+                _ => app.s.color.tab = t.min(4),
             }
         }
         app.apply_theme(ctx);

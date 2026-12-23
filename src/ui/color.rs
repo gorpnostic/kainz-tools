@@ -15,7 +15,7 @@ pub struct Saved {
     /// h 0..360, s 0..1, v 0..1
     pub hsv: [f32; 3],
     pub history: Vec<[u8; 3]>,
-    /// 0 picker, 1 palette, 2 gradient, 3 contrast
+    /// 0 picker, 1 palette, 2 gradient, 3 contrast, 4 mixer
     pub tab: usize,
     pub pal: Vec<[u8; 3]>,
     pub pal_lock: Vec<bool>,
@@ -28,6 +28,10 @@ pub struct Saved {
     pub grad_center: [f32; 2],
     pub fg: [u8; 3],
     pub bg: [u8; 3],
+    /// Mixer tab
+    pub mix: Vec<super::mixer::Paint>,
+    pub mix_mode: usize,
+    pub mix_sel: usize,
 }
 
 impl Default for Saved {
@@ -47,6 +51,9 @@ impl Default for Saved {
             grad_center: [0.5, 0.5],
             fg: [0xFF, 0x5A, 0x36],
             bg: [0xFF, 0xFF, 0xFF],
+            mix: super::mixer::default_paints(),
+            mix_mode: 0,
+            mix_sel: 0,
         }
     }
 }
@@ -58,6 +65,7 @@ pub struct State {
     /// where the next screen pick goes: 0 the picker, 1 contrast text, 2 contrast background, 3 gradient stop
     pub pick_into: u8,
     pub lab: lab::State,
+    pub mix: super::mixer::State,
 }
 
 // ---------------------------------------------------------------- colour math
@@ -292,7 +300,7 @@ pub fn export_palette(app: &mut App, id: &str, hist: &[[u8; 3]]) {
 
 // ---------------------------------------------------------------- page
 
-pub const TABS: [&str; 4] = ["Picker", "Palette", "Gradient", "Contrast"];
+pub const TABS: [&str; 5] = ["Picker", "Palette", "Gradient", "Contrast", "Mixer"];
 
 pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     let p = app.pal.clone();
@@ -321,6 +329,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         1 => return lab::palette_tab(app, ui, body),
         2 => return lab::gradient_tab(app, ui, body),
         3 => return lab::contrast_tab(app, ui, body),
+        4 => return super::mixer::tab(app, ui, body),
         _ => {}
     }
 

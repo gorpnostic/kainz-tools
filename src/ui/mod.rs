@@ -23,6 +23,7 @@ pub mod demo;
 pub mod find;
 pub mod geo;
 pub mod map;
+pub mod mixer;
 pub mod input;
 pub mod mini;
 pub mod graph;
