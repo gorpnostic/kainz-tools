@@ -313,17 +313,19 @@ struct GoalForm {
 
 // ---------------------------------------------------------------- numbers
 
+/// The meal that fits the time of day (index into MEALS).
+pub fn meal_now() -> usize {
+    match chrono::Timelike::hour(&chrono::Local::now()) {
+        4..=10 => 0,
+        11..=15 => 1,
+        16..=21 => 2,
+        _ => 3,
+    }
+}
+
 /// Opens "Add food" on today, for `meal` or the one that fits the time of day.
 pub fn open_add(app: &mut App, meal: Option<usize>) {
-    let m = meal.unwrap_or_else(|| {
-        let h = chrono::Timelike::hour(&chrono::Local::now());
-        match h {
-            4..=10 => 0,
-            11..=15 => 1,
-            16..=21 => 2,
-            _ => 3,
-        }
-    });
+    let m = meal.unwrap_or_else(meal_now);
     app.calories.day = None;
     app.calories.add = Some(Add::new(m));
 }
@@ -421,7 +423,7 @@ fn remember(app: &mut App, f: &Food) {
     r.truncate(30);
 }
 
-fn log_food(app: &mut App, d: NaiveDate, meal: usize, food: Food, qty: f32) {
+pub fn log_food(app: &mut App, d: NaiveDate, meal: usize, food: Food, qty: f32) {
     let id = next_id(app);
     remember(app, &food);
     app.s.calories.log.entry(fitness::day_key(d)).or_default().items.push(Entry { id, meal, food, qty });
@@ -765,7 +767,7 @@ fn parse_hit(h: &serde_json::Value) -> Option<Food> {
 }
 
 /// Local matches for the add dialog: your foods, then recent, then the built-in list.
-fn local_matches(app: &App, q: &str) -> Vec<(Food, &'static str)> {
+pub fn local_matches(app: &App, q: &str) -> Vec<(Food, &'static str)> {
     let q = q.trim().to_lowercase();
     let words: Vec<&str> = q.split_whitespace().collect();
     let hit = |f: &Food| words.iter().all(|wd| f.name.to_lowercase().contains(wd) || f.brand.to_lowercase().contains(wd));

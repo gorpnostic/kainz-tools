@@ -2,6 +2,7 @@ pub mod alarms;
 pub mod calories;
 pub mod fitness;
 pub mod apps;
+pub mod ask;
 pub mod auth;
 pub mod calc;
 pub mod chart;

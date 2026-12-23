@@ -2,6 +2,7 @@
 // the KainzProcesses / Windows 11 look. CPU-rendered egui, opens in about a tenth of a second.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ai;
 mod app;
 mod backend;
 mod calc;
@@ -35,6 +36,11 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
     let has = |k: &str| args.iter().any(|a| a == k);
+    // the MCP server for AI apps: no window, talks to the running copy
+    if has("--mcp") {
+        ai::serve::mcp();
+        return;
+    }
 
     let mut cli = Cli { shot: get("--shot"), page: get("--page").and_then(|p| Page::from_name(&p)), demo: has("--demo"), mini: has("--mini"), tab: get("--tab").and_then(|v| v.parse().ok()),
         ruler: get("--ruler").and_then(|v| {
@@ -42,6 +48,7 @@ fn main() {
             (n.len() >= 2).then(|| (n[0], n[1], n.get(2).copied().unwrap_or(0).max(0) as usize))
         }), wait: get("--wait").and_then(|v| v.parse().ok()).unwrap_or(6), ..Default::default() };
     cli.search = get("--search");
+    cli.ask = get("--ask").and_then(|v| v.parse().ok());
     cli.setup = get("--setup").and_then(|v| v.parse().ok());
     if let Some(s) = get("--input") {
         script::load(&s);
@@ -115,6 +122,13 @@ fn main() {
             sys::picker::set_wake(Box::new(move || c1.request_repaint()));
             let c2 = ctx.clone();
             sys::alarm::start(Box::new(move || c2.request_repaint()), quiet);
+            // test copies only answer on a pipe of their own
+            if !quiet || std::env::var_os("KT_PIPE").is_some() {
+                let p3 = std::sync::Mutex::new(proxy.clone());
+                ai::serve::start(Box::new(move || {
+                    let _ = p3.lock().unwrap().send_event(backend::UserEvent::Ai);
+                }));
+            }
             if !quiet {
                 let c3 = ctx.clone();
                 sys::clipwatch::start(Box::new(move || c3.request_repaint()));

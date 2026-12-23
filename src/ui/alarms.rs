@@ -126,7 +126,7 @@ pub struct State {
 
 // ---------------------------------------------------------------- when things ring
 
-fn local_ms(d: NaiveDate, h: u32, m: u32) -> Option<i64> {
+pub fn local_ms(d: NaiveDate, h: u32, m: u32) -> Option<i64> {
     let nd = d.and_hms_opt(h, m, 0)?;
     // a time skipped by a DST change rings an hour later rather than never
     Local.from_local_datetime(&nd).earliest().or_else(|| Local.from_local_datetime(&(nd + Duration::hours(1))).earliest()).map(|t| t.timestamp_millis())
@@ -662,6 +662,54 @@ fn add_alarm(app: &mut App, mut a: Alarm) -> u64 {
     a.next = if a.on { next_after(&a, crate::sys::now_ms()).unwrap_or(0) } else { 0 };
     app.s.alarms.list.push(a);
     id
+}
+
+/// Adds (`id` None) or changes an alarm from words, like the time box does ("6pm every weekday", "tomorrow 7:30 am").
+/// `date` is an exact day and wins over a day in the words. Returns its id; nothing changes on an error.
+#[allow(clippy::too_many_arguments)]
+pub fn set_from_words(app: &mut App, id: Option<u64>, words: Option<&str>, date: Option<NaiveDate>, name: Option<&str>, snooze: Option<u32>, on: Option<bool>) -> Result<u64, String> {
+    let a = match id {
+        Some(id) => app.s.alarms.list.iter().find(|a| a.id == id).cloned().ok_or(format!("There is no alarm with id {id}"))?,
+        None => Alarm { repeat: Repeat::Once, ..Default::default() },
+    };
+    let mut date = date;
+    let mut f = Form { id, text: String::new(), list: None, focus: false, month: calendar::today(), a };
+    match words {
+        Some(t) => {
+            let got = parse_when(t, h12(), f.a.hour >= 12);
+            if got == Parsed::default() || (id.is_none() && got.time.is_none()) {
+                return Err(format!("Couldn't read a time in \"{t}\". Try \"7:30 am every weekday\""));
+            }
+            if t.to_lowercase().contains("tomorrow") {
+                date = date.or(calendar::today().succ_opt());
+            }
+            apply_parsed(&mut f, &got);
+        }
+        None if id.is_none() => return Err("An alarm needs `when`, like \"7:30 am every weekday\"".into()),
+        None => {}
+    }
+    let mut a = f.a;
+    if let Some(d) = date {
+        a.repeat = Repeat::Date;
+        a.date = [d.year(), d.month() as i32, d.day() as i32];
+    }
+    if let Some(n) = name {
+        a.name = n.trim().to_string();
+    }
+    if let Some(s) = snooze {
+        a.snooze = s.clamp(1, 60);
+    }
+    a.on = on.unwrap_or(true);
+    a.next = if a.on { next_after(&a, crate::sys::now_ms()).ok_or("That time has already passed")? } else { 0 };
+    match id {
+        Some(id) => {
+            if let Some(slot) = app.s.alarms.list.iter_mut().find(|x| x.id == id) {
+                *slot = a;
+            }
+            Ok(id)
+        }
+        None => Ok(add_alarm(app, a)),
+    }
 }
 
 pub fn set_on(app: &mut App, id: u64, on: bool) {

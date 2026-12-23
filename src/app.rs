@@ -348,6 +348,8 @@ pub struct Saved {
     pub speed: ui::speed::Saved,
     /// the Home dashboard: boards, widgets, backgrounds
     pub dash: ui::dash::Saved,
+    /// the Ask AI bar: model, favorites
+    pub ask: ui::ask::Saved,
     /// where the mini card sits (outer top-left, points)
     pub mini_pos: Option<[f32; 2]>,
     /// what the app calls you (greeting); empty = no name
@@ -404,6 +406,7 @@ impl Default for Saved {
             disk: Default::default(),
             speed: Default::default(),
             dash: Default::default(),
+            ask: Default::default(),
             mini_pos: None,
             user_name: String::new(),
             hidden: Vec::new(),
@@ -445,6 +448,8 @@ pub struct Cli {
     pub ruler: Option<(i32, i32, usize)>,
     /// --setup N: open the setup wizard at step N (screenshots)
     pub setup: Option<usize>,
+    /// --ask N: the Ask AI bar open (screenshots)
+    pub ask: Option<usize>,
     /// --overlay-test: overlays open for real, off-screen (dev)
     pub ovl_test: bool,
 }
@@ -503,6 +508,9 @@ pub struct App {
     pub overlays: ui::overlays::State,
     pub rx: ui::rx::State,
     pub map: ui::map::State,
+    pub ask: ui::ask::State,
+    /// what AIs did, for undo
+    pub ai: crate::ai::State,
     /// how far the nav list is scrolled (when it's taller than the window)
     pub nav_scroll: f32,
     pub sound_popup: Option<ui::sounds::Popup>,
@@ -571,6 +579,8 @@ impl App {
             overlays: Default::default(),
             rx: Default::default(),
             map: Default::default(),
+            ask: Default::default(),
+            ai: Default::default(),
             nav_scroll: 0.0,
             sound_popup: None,
             auth: Default::default(),
@@ -620,6 +630,9 @@ impl App {
                 }
                 _ => app.s.color.tab = t.min(4),
             }
+        }
+        if let Some(n) = app.cli.ask {
+            ui::ask::demo(&mut app, ctx, n);
         }
         app.apply_theme(ctx);
         let px = crate::icon::render(64);
@@ -784,6 +797,9 @@ impl App {
         if id == crate::sys::hotkeys::STOP_ALARM {
             ui::alarms::dismiss_all(self);
         }
+        if id == crate::sys::hotkeys::ASK && self.setup.is_none() && !self.mini {
+            ui::ask::open(self);
+        }
     }
 
     /// Open (or close) the screen ruler.
@@ -819,7 +835,7 @@ impl App {
         self.save_now();
     }
 
-    fn save_now(&mut self) {
+    pub fn save_now(&mut self) {
         if self.cli.demo || self.cli.shot.is_some() {
             return;
         }
@@ -875,6 +891,7 @@ impl App {
         ui::clock::pump(self);
         ui::clipboard::pump(self);
         ui::overlays::run(self, &ctx);
+        ui::ask::pump(self);
         crate::sys::input::set_capture(self.page == Page::Input && !self.mini);
         if self.frames == 1 && self.cli.mini {
             self.set_mini(&ctx, true);
@@ -1013,6 +1030,7 @@ impl App {
         self.title_bar(root, title);
 
         // ---- overlays
+        ui::ask::show(self, &ctx, full);
         ui::alarms::banner(self, &ctx, full);
         ui::sounds::show(self, &ctx);
         self.menu_pick = None;
@@ -1067,6 +1085,9 @@ impl App {
             _ if timers_running || watch_running => 1000,
             _ => 60_000, // keeps the weather refresh ticking when idle
         };
+        if let Some(ms) = ui::ask::repaint_ms(self) {
+            ctx.request_repaint_after(Duration::from_millis(ms));
+        }
         if self.toast.is_some() {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
@@ -1154,7 +1175,7 @@ impl App {
         let ctx = ctx.clone();
         let p = p.clone();
         // ---- tool search (Ctrl+K): a flyout of matches, Enter opens the first
-        let sw = (rect.width() - 2.0 * 200.0).clamp(160.0, 420.0);
+        let sw = (rect.width() - 2.0 * 230.0).clamp(150.0, 420.0);
         let sr = Rect::from_center_size(pos2(rect.center().x, rect.center().y - 1.0), vec2(sw, 32.0));
         let sid = Id::new("search");
         let resp = w::text_box(ui, &p, sr, sid, &mut self.search, "Search tools  (Ctrl+K)", Some(glyph::SEARCH));
@@ -1168,7 +1189,7 @@ impl App {
             resp.request_focus();
         }
         // has_focus() also needs the window focused; off-screen screenshot runs never are
-        let has_focus = resp.has_focus() || (self.cli.search.is_some() && ctx.memory(|m| m.has_focus(sid)));
+        let has_focus = resp.has_focus() || (self.cli.shot.is_some() && ctx.memory(|m| m.has_focus(sid)));
         if resp.changed() {
             self.search_sel = 0;
         }
@@ -1192,18 +1213,19 @@ impl App {
             ranked.sort_by_key(|(r, _)| *r);
             let hits: Vec<Page> = ranked.into_iter().take(8).map(|(_, pg)| pg).collect();
             if ctx.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
-                self.search_sel = (self.search_sel + 1).min(hits.len().saturating_sub(1));
+                self.search_sel = (self.search_sel + 1).min(hits.len());
             }
             if ctx.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
                 self.search_sel = self.search_sel.saturating_sub(1);
             }
             let enter = resp.lost_focus() && ctx.input(|i| i.key_pressed(egui::Key::Enter));
             let mut go = None;
+            let mut ask = enter && self.search_sel >= hits.len();
             if enter {
                 go = hits.get(self.search_sel).copied();
             }
             if has_focus || enter {
-                let fr = Rect::from_min_size(pos2(sr.left(), sr.bottom() + 4.0), vec2(sr.width(), 8.0 + 48.0 * hits.len().max(1) as f32));
+                let fr = Rect::from_min_size(pos2(sr.left(), sr.bottom() + 4.0), vec2(sr.width(), 8.0 + 48.0 * (hits.len() + 1) as f32));
                 // background and rows in one area: a separate layer for the background was ordered above the
                 // rows, so the flyout showed up empty
                 egui::Area::new(Id::new("search-hits")).fade_in(false).order(egui::Order::Tooltip).fixed_pos(fr.min).show(&ctx, |aui| {
@@ -1213,10 +1235,21 @@ impl App {
                     }
                     painter.rect_filled(fr, w::r(8), p.flyout);
                     painter.rect_stroke(fr, w::r(8), Stroke::new(1.0, p.flyout_border), StrokeKind::Inside);
-                    if hits.is_empty() {
-                        painter.text(pos2(fr.left() + 16.0, fr.top() + 28.0), Align2::LEFT_CENTER, "No tool matches", font(14.0), p.text2);
-                    }
                     aui.allocate_rect(fr, Sense::hover());
+                    {
+                        // whatever you typed can also be a question
+                        let ir = Rect::from_min_size(pos2(fr.left() + 4.0, fr.top() + 4.0 + 48.0 * hits.len() as f32), vec2(fr.width() - 8.0, 46.0));
+                        let r = aui.interact(ir, Id::new("hit-ask"), Sense::click());
+                        if r.hovered() || self.search_sel >= hits.len() {
+                            aui.painter().rect_filled(ir, w::r(4), p.hover);
+                        }
+                        aui.painter().circle_filled(pos2(ir.left() + 22.0, ir.center().y), 14.0, p.accent.gamma_multiply(0.22));
+                        ui::ask::sparkle(aui.painter(), pos2(ir.left() + 22.0, ir.center().y), 7.0, p.accent);
+                        let q = w::elide(aui.painter(), self.search.trim(), font(12.0), ir.width() - 64.0);
+                        aui.painter().text(pos2(ir.left() + 46.0, ir.center().y - 8.0), Align2::LEFT_CENTER, "Ask AI", font(14.0), p.text);
+                        aui.painter().text(pos2(ir.left() + 46.0, ir.center().y + 10.0), Align2::LEFT_CENTER, q, font(12.0), p.text2);
+                        ask |= r.clicked();
+                    }
                     for (i, pg) in hits.iter().enumerate() {
                         let ir = Rect::from_min_size(pos2(fr.left() + 4.0, fr.top() + 4.0 + 48.0 * i as f32), vec2(fr.width() - 8.0, 46.0));
                         let r = aui.interact(ir, Id::new("hit").with(i), Sense::click());
@@ -1233,11 +1266,23 @@ impl App {
                     }
                 });
             }
-            if let Some(pg) = go {
+            if ask {
+                let q = std::mem::take(&mut self.search);
+                ctx.memory_mut(|m| m.surrender_focus(sid));
+                ui::ask::ask(self, &ctx, &q);
+            } else if let Some(pg) = go {
                 self.set_page(pg);
                 self.search.clear();
                 ctx.memory_mut(|m| m.surrender_focus(sid));
             }
+        }
+
+        // Ask AI, right of the search (just the star when it's tight)
+        let room = rect.right() - 46.0 * 3.0 - 48.0 - sr.right();
+        let bw = if room >= 92.0 { 84.0 } else { 34.0 };
+        ui::ask::button(self, ui, Rect::from_min_size(pos2(sr.right() + 6.0, sr.top()), vec2(bw, 32.0)));
+        if self.page != Page::Input && ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::J)) {
+            ui::ask::toggle(self);
         }
 
         // mini mode
@@ -1433,6 +1478,7 @@ impl App {
         let nav = self.nav_pages();
         ctx.input(|i| {
             if i.modifiers.ctrl {
+                // the model picker has Ctrl+1..9 while it's open
                 let nums = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9];
                 for (k, pg) in nums.iter().zip(nav.iter()) {
                     if i.key_pressed(*k) {

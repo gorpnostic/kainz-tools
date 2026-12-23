@@ -111,6 +111,17 @@ pub fn force_foreground() {
 }
 
 /// Flash the taskbar button until the window is focused (timer finished).
+/// Opens Windows' voice typing (Win+H); it types into whatever has the focus.
+pub fn voice_typing() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LWIN};
+    let key = |k: VIRTUAL_KEY, up: bool| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: k, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } } };
+    let h = VIRTUAL_KEY(b'H' as u16);
+    let seq = [key(VK_LWIN, false), key(h, false), key(h, true), key(VK_LWIN, true)];
+    unsafe {
+        SendInput(&seq, std::mem::size_of::<INPUT>() as i32);
+    }
+}
+
 pub fn flash() {
     use windows::Win32::UI::WindowsAndMessaging::{FlashWindowEx, FLASHWINFO, FLASHW_ALL, FLASHW_TIMERNOFG};
     if let Some(h) = main_hwnd() {

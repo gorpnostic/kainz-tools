@@ -416,13 +416,37 @@ fn finish(app: &mut App) {
 }
 
 fn log_weight(app: &mut App, kg: f32) {
-    let day = day_key(super::calendar::today());
+    log_weight_on(app, super::calendar::today(), kg);
+}
+
+pub fn log_weight_on(app: &mut App, d: NaiveDate, kg: f32) {
+    let day = day_key(d);
     let list = &mut app.s.fitness.weights;
     match list.iter_mut().find(|x| x.day == day) {
         Some(x) => x.kg = kg,
         None => list.push(Weigh { day, kg }),
     }
     list.sort_by(|a, b| a.day.cmp(&b.day));
+}
+
+/// Files a finished workout where its date belongs. Returns its id.
+pub fn add_workout(app: &mut App, mut wk: Workout) -> u64 {
+    wk.id = next_id(app);
+    let id = wk.id;
+    let hist = &mut app.s.fitness.history;
+    let at = hist.iter().position(|x| x.start > wk.start).unwrap_or(hist.len());
+    hist.insert(at, wk);
+    id
+}
+
+/// The library's spelling of an exercise ("bench press" -> "Bench press"); a new one joins your own exercises.
+pub fn exercise_name(app: &mut App, typed: &str) -> String {
+    let t = typed.trim();
+    let known = LIBRARY.iter().map(|e| e.0.to_string()).chain(app.s.fitness.custom.iter().cloned()).find(|e| e.eq_ignore_ascii_case(t));
+    known.unwrap_or_else(|| {
+        app.s.fitness.custom.push(t.to_string());
+        t.to_string()
+    })
 }
 
 /// Every frame: the rest timer's chime, wherever you are.

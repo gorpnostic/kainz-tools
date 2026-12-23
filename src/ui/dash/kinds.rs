@@ -105,6 +105,7 @@ pub static SPECS: &[Spec] = &[
     Spec { id: "color", name: "Color", desc: "Your color, pick from the screen, recent ones", glyph: glyph::EYEDROPPER, cat: 4, hue: PINK, size: (6, 4), min: (3, 3), style: 0, opts: &[], extra: None, draw: color_w },
     Spec { id: "calc", name: "Quick math", desc: "Type a sum, Enter copies the answer", glyph: glyph::CALC, cat: 4, hue: Color32::from_rgb(0x5B, 0x9B, 0xF5), size: (6, 3), min: (4, 2), style: 0, opts: &[], extra: None, draw: calc_w },
     Spec { id: "find", name: "Find files", desc: "Search every file, Enter opens Find", glyph: glyph::SEARCH, cat: 4, hue: YELLOW, size: (8, 2), min: (4, 2), style: 0, opts: &[], extra: None, draw: find_w },
+    Spec { id: "ask", name: "Ask AI", desc: "Tell an AI what you ate, did or need; it does it here", glyph: glyph::EDIT, cat: 4, hue: VIOLET, size: (10, 2), min: (5, 1), style: 0, opts: &[], extra: None, draw: ask_w },
     Spec { id: "image", name: "Picture", desc: "Any image, as decoration or a photo frame", glyph: "\u{EB9F}", cat: 5, hue: PINK, size: (6, 5), min: (1, 1), style: 3,
         opts: &[Opt::Choice("fit", "Fit", &["Fill", "Whole", "Stretch"], 0), Opt::Slider("radius", "Corners", 0.0, 48.0, 12.0), Opt::Slider("opacity", "Opacity", 10.0, 100.0, 100.0)], extra: Some(image_extra), draw: image_w },
     Spec { id: "text", name: "Text", desc: "A heading or a label anywhere", glyph: "\u{E8D2}", cat: 5, hue: VIOLET, size: (8, 2), min: (2, 1), style: 3,
@@ -486,6 +487,24 @@ fn weather_place(app: &App, wd: &Widget) -> Option<weather::Place> {
         }
     }
     weather::selected(app).cloned()
+}
+
+fn ask_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
+    let c = pos2(r.left() + PAD + 8.0, r.center().y);
+    crate::ui::ask::sparkle(ui.painter(), c, 8.0, cx.acc);
+    let tr = Rect::from_min_max(pos2(c.x + 18.0, r.center().y - 16.0), pos2(r.right() - PAD, r.center().y + 16.0));
+    let hint = "Ask AI: what did you eat or do?";
+    if !cx.live {
+        ui.painter().with_clip_rect(tr).text(tr.left_center(), Align2::LEFT_CENTER, hint, font(14.0), cx.p.text2);
+        return;
+    }
+    let id = cx.id.with("ask");
+    let te = egui::TextEdit::singleline(&mut wd.text).id(id).frame(egui::Frame::NONE).font(font(14.0)).text_color(cx.p.text).vertical_align(egui::Align::Center).desired_width(tr.width());
+    let resp = ui.put(tr, te.hint_text(egui::RichText::new(hint).color(cx.p.text2).font(font(14.0))));
+    if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !wd.text.trim().is_empty() {
+        let q = std::mem::take(&mut wd.text);
+        crate::ui::ask::ask(app, ui.ctx(), &q);
+    }
 }
 
 fn weather_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {

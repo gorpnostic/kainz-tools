@@ -15,6 +15,8 @@ pub const PICK: i32 = 1;
 pub const SHOW: i32 = 2;
 /// Ctrl+Alt+R: screen ruler
 pub const RULER: i32 = 3;
+/// Ctrl+Alt+A: show KainzTools with the Ask AI bar open
+pub const ASK: i32 = 4;
 /// not a key: the tray menu's "Stop the alarm" arrives this way
 pub const STOP_ALARM: i32 = 100;
 
@@ -56,13 +58,15 @@ unsafe fn set(hwnd: HWND, on: bool) {
     let _ = UnregisterHotKey(Some(hwnd), PICK);
     let _ = UnregisterHotKey(Some(hwnd), SHOW);
     let _ = UnregisterHotKey(Some(hwnd), RULER);
+    let _ = UnregisterHotKey(Some(hwnd), ASK);
     FAILED.store(false, Ordering::Relaxed);
     if on {
         let m = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
         let a = RegisterHotKey(Some(hwnd), PICK, m, 'C' as u32).is_ok();
         let b = RegisterHotKey(Some(hwnd), SHOW, m, 'T' as u32).is_ok();
         let c = RegisterHotKey(Some(hwnd), RULER, m, 'R' as u32).is_ok();
-        FAILED.store(!(a && b && c), Ordering::Relaxed);
+        let d = RegisterHotKey(Some(hwnd), ASK, m, 'A' as u32).is_ok();
+        FAILED.store(!(a && b && c && d), Ordering::Relaxed);
     }
 }
 

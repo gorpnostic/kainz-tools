@@ -2,10 +2,10 @@
 
 A toolbox for Windows in one small window: a dashboard you arrange yourself, weather, world clocks, a
 calendar that can show your Google Calendar or Cal.com bookings, search for every file on the PC, an app
-installer for 130+ apps, clipboard history, a color picker, timers and alarms, converters, hardware and network monitors, an internet speed test, a
+installer for 130+ apps, an **Ask AI** bar that logs and changes things for you, clipboard history, a color picker, timers and alarms, converters, hardware and network monitors, an internet speed test, a
 keyboard and mouse tester, and a screen ruler.
 
-It's one `.exe` (about 12 MB), no installer, no runtime. It draws its own Windows 11 style UI on the CPU,
+It's one `.exe` (about 17 MB), no installer, no runtime. It draws its own Windows 11 style UI on the CPU,
 starts in under 100 ms and sits at 0% CPU while nothing on screen moves.
 
 ![Home dashboard](docs/screenshots/home.png)
@@ -90,18 +90,50 @@ add it.
 <img src="docs/screenshots/toolbox.png" width="49%" alt="Toolbox">
 </p>
 
+## Ask AI
+
+Tell an AI what you ate, did or need, and it does it in the app: "two eggs and toast, then ran 3 miles",
+"wake me at 7:30 on weekdays", "how am I doing this week?". Open it with the **Ask AI** button, `Ctrl+J`,
+`Ctrl+Alt+A` from any app, the **Ask AI** widget on Home, or by typing a sentence in the search box.
+
+![Ask AI](docs/screenshots/ask.png)
+
+- **It uses the plan you already pay for**, through the vendor's own command line app: Claude through
+  [Claude Code](https://claude.com/claude-code), ChatGPT through [Codex](https://developers.openai.com/codex).
+  Install one (the Apps page has both) and sign in once. No API key.
+- **Every change is a card with Undo.** Undo takes back just that change and refuses if you've edited the same
+  thing since. The list lasts until you quit KainzTools.
+- **Model picker:** the pill in the bar. Models, search, favorites, and how hard it thinks. It starts on Sonnet
+  with low reasoning, which is quick and plenty for logging.
+- **What it can touch:** food, water, workouts, weight, alarms, timers, stopwatch, your own calendar events,
+  boards and widgets, weather, a few settings, opening pages. **Not** two-factor codes, the clipboard, files,
+  app installs or Action buttons.
+
+### From Claude Code, Codex or any MCP app
+
+`KainzTools.exe --mcp` is an MCP server for the running app (it starts KainzTools in the tray if needed). Once:
+
+```powershell
+claude mcp add -s user kainztools -- "C:\path\to\KainzTools.exe" --mcp
+```
+
+(**Settings > Ask AI > Copy command** has your real path.) Then, in any Claude Code session: "I had a burrito
+for lunch, log it in kainztools". Turn it off with **Settings > Ask AI > Use it from other AI apps**.
+
 ## Shortcuts
 
 | Keys | Does |
 |---|---|
 | `Ctrl+K` | search tools |
 | `Ctrl+1` ... `Ctrl+9`, `Ctrl+Tab` | jump to a tool / the next one |
+| `Ctrl+J` | Ask AI |
 | `Ctrl+M` | mini mode |
+| `Ctrl+Alt+A` | Ask AI from any app |
 | `Ctrl+Alt+T` | show KainzTools from any app |
 | `Ctrl+Alt+C` | pick a color from anywhere on screen |
 | `Ctrl+Alt+R` | screen ruler |
 
-The three global hotkeys can be turned off in **Settings > Hotkeys**. Starting KainzTools a second time
+The global hotkeys can be turned off in **Settings > Hotkeys**. Starting KainzTools a second time
 brings the open one forward.
 
 ### Tray icon
@@ -331,6 +363,7 @@ No accounts, no telemetry, no ads. KainzTools only goes online for what you ask 
 | Apps page | Microsoft's winget source, then each app's own download site | which apps are installed is checked on this PC; downloads happen only when you install |
 | Apps icons | Google's favicon service (`t2.gstatic.com`, sent each app's homepage address), a few straight from GitHub / gimp.org / 7-zip.org | first visit to the Apps page, then once a month; nothing about you or your PC |
 | Calories food search | Open Food Facts (`search.openfoodfacts.org`) | the words you searched for, only when you press Enter or **Online** |
+| Ask AI | Anthropic (Claude) or OpenAI (ChatGPT), through their own app on your PC | your message, the chat, and whatever the AI looks up to answer (food log, workouts, alarms, calendar events, widget text...); only when you use it |
 | Check for updates | GitHub API | nothing personal, only when you click it |
 
 Everything else stays in the data folder, `%LOCALAPPDATA%\KainzTools`: settings and history in
@@ -374,11 +407,15 @@ cargo build --release
   frames]`. `--demo` fills pages with made-up data (24-hour clock; `KT_H12=1` for 12-hour), `--setup N` opens the setup wizard at step N (0-5),
   `--input "c x,y; w 10; t text; k ctrl+K"` drives the hidden window with synthetic clicks, keys and
   typing. Screenshot and `--demo` runs never run winget: Apps jobs only queue. `--page home --tab 8` (or `9`) lays out every widget at its smallest (or default) size, for checking cramped layouts; `--page overlays --tab 0/1/2` is the Overlays page (none selected / one selected / empty). `--overlay-test --demo --page overlays --tab 0` (no `--shot`) opens real overlay windows parked off-screen at x = -9000, next to a running copy, to capture with `PrintWindow`. `sh tools/shots.sh <out-dir> [dark|light]` shoots every page.
+- **Ask AI:** `--ask 1..6` opens the bar in a screenshot run (1 empty, 2 a chat, 3 the picker, 4 an error,
+  5 waiting, 6 nothing installed). With `--demo` it never calls an AI; without it, it does. `KT_PIPE=<name>`
+  gives a test copy its own pipe, for the app and for `--mcp`. `KT_CODEX_ARGS=a|b|c` adds Codex arguments (to
+  point it at a stand-in server).
 - **Release build:** `pwsh tools\release.ps1` builds an exe with no local paths in it (a plain release build
   keeps your user folder in panic messages), checks that, and prints the SHA-256.
 - **Performance:** `KTM_LOG=<file>` logs startup timing, `KTM_FRAMES=1` adds per-frame milliseconds. Pages
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
-- **Layout:** `src/main.rs` args + single instance · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
+- **Layout:** `src/main.rs` args + single instance · `ai/` Ask AI (`mod.rs` runs tools and undoes them, `tools.rs` the tools, `engine.rs` runs the Claude / Codex CLI, `serve.rs` the pipe + MCP server), `ui/ask.rs` the bar · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
   the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget, `sky.rs` the living sky) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`), `ui/map.rs` the Map (tile threads + cache), `ui/geo.rs` coordinate parsing / formats / UTM / plus codes / Vincenty, `ui/mixer.rs` the spectral paint mixer, `ui/rx.rs` the regex helper · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
@@ -438,6 +475,11 @@ Tiles, search and fly-to ran live in screenshots, dark and light. Not tested by 
 zoom on the real window, Windows location on the Map, and the chromatography animation (screenshots show
 its last frame).
 
+Ask AI: ran live with Claude in the bar (food + workout from one sentence) and from a real Claude Code session
+over MCP (food, water and a timer; 3-9 ms per call). The ChatGPT side ran through the real Codex CLI but against
+a stand-in server, not a real GPT model. Undo has tests. Not tested by hand yet: `Ctrl+Alt+A` from another app,
+and the microphone button (it opens Windows voice typing, Win+H).
+
 ## Ideas
 
 - Calendar: edit synced events, more providers (Outlook, iCal URL), import an .ics
@@ -451,3 +493,5 @@ its last frame).
 ## License
 
 MIT, see [LICENSE](LICENSE). Made by Kainz.
+
+The Claude and OpenAI logos in the model picker belong to Anthropic and OpenAI.

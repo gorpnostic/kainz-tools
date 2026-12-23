@@ -94,6 +94,9 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         section(ui, &p, "Find", false);
         find_cards(app, ui, wd);
 
+        section(ui, &p, "Ask AI", false);
+        super::ask::settings(app, ui, wd);
+
         section(ui, &p, "Connections", false);
         super::setup::connections(app, ui, wd);
 
@@ -103,7 +106,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         super::setup::windows_panel(app, ui, wd);
 
         section(ui, &p, "Hotkeys", false);
-        let sub = if crate::sys::hotkeys::failed() && app.s.hotkeys { "Another app already uses one of them" } else { "Ctrl+Alt+C picks a color, Ctrl+Alt+R measures the screen, Ctrl+Alt+T shows this window" };
+        let sub = if crate::sys::hotkeys::failed() && app.s.hotkeys { "Another app already uses one of them" } else { "Ctrl+Alt+C picks a color, Ctrl+Alt+R measures the screen, Ctrl+Alt+A asks AI, Ctrl+Alt+T shows this window" };
         let r = card(ui, &p, wd, glyph::KEYBOARD, "Global hotkeys", sub, w::r(4));
         if cards::toggle_right(ui, &p, r, "hk", &mut app.s.hotkeys) {
             crate::sys::hotkeys::set_enabled(app.s.hotkeys);

@@ -23,6 +23,8 @@ pub enum UserEvent {
     Hotkey(i32),
     /// Quit from the tray menu: really exit, whatever close-to-tray says
     Quit,
+    /// an AI app asked for something (ai::serve)
+    Ai,
 }
 
 pub struct Opts {
@@ -262,10 +264,17 @@ impl ApplicationHandler<UserEvent> for Runner {
                     self.wake();
                 }
             }
+            // straight away, not in a frame: there are no frames while the window sits in the tray
+            UserEvent::Ai => {
+                if let Some(app) = self.app.as_mut() {
+                    crate::ai::serve::pump(app, &self.ctx);
+                }
+                self.wake();
+            }
             UserEvent::Show => self.show(),
             UserEvent::Quit => _el.exit(),
             UserEvent::Hotkey(id) => {
-                if id == crate::sys::hotkeys::SHOW {
+                if id == crate::sys::hotkeys::SHOW || id == crate::sys::hotkeys::ASK {
                     self.show();
                 }
                 if let Some(app) = self.app.as_mut() {
