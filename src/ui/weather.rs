@@ -3,6 +3,7 @@
 //! KainzTools' own Fluent cards. Forecasts are cached in state.json, so the page opens instantly and refreshes
 //! every 15 minutes while the app runs. Everything is stored metric; °F / mph / in are display-only.
 
+use super::art::{self, Art};
 use super::cards::{self, panel};
 use super::widgets as w;
 use crate::app::{App, Page};
@@ -216,112 +217,30 @@ fn temp_color(t: f32) -> Color32 {
     Color32::WHITE
 }
 
-// ---------------------------------------------------------------- icons (drawn, so they're crisp and coloured)
+// ---------------------------------------------------------------- icons
 
 const SUN: Color32 = Color32::from_rgb(0xFF, 0xCE, 0x3D);
-const RAIN: Color32 = Color32::from_rgb(0x5A, 0xC8, 0xFA);
-const BOLT: Color32 = Color32::from_rgb(0xFF, 0xD6, 0x0A);
-
-fn sun(pt: &egui::Painter, c: Pos2, s: f32) {
-    pt.circle_filled(c, s * 0.2, SUN);
-    for k in 0..8 {
-        let a = k as f32 * std::f32::consts::TAU / 8.0;
-        let (sn, cs) = a.sin_cos();
-        pt.line_segment([c + vec2(cs, sn) * s * 0.29, c + vec2(cs, sn) * s * 0.4], Stroke::new((s * 0.065).max(1.2), SUN));
-    }
+/// The chance-of-rain text.
+fn rain(p: &Palette) -> Color32 {
+    if p.dark { Color32::from_rgb(0x5A, 0xC8, 0xFA) } else { Color32::from_rgb(0x1F, 0x78, 0xD1) }
 }
 
-fn moon(pt: &egui::Painter, c: Pos2, s: f32, col: Color32) {
-    // a crescent: strip between the left half of a circle and a flatter inner arc
-    let r = s * 0.3;
-    let mut m = Mesh::default();
-    let n = 24;
-    for i in 0..=n {
-        let a = std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * i as f32 / n as f32;
-        let (sn, cs) = a.sin_cos();
-        m.colored_vertex(c + vec2(cs * r, -sn * r), col);
-        m.colored_vertex(c + vec2(cs * r * 0.35 + r * 0.12, -sn * r), col);
-    }
-    for i in 0..n as u32 {
-        let a = i * 2;
-        m.add_triangle(a, a + 1, a + 2);
-        m.add_triangle(a + 1, a + 3, a + 2);
-    }
-    pt.add(Shape::mesh(m));
-}
-
-fn cloud(pt: &egui::Painter, c: Pos2, s: f32, col: Color32) {
-    pt.circle_filled(c + vec2(-0.17, 0.04) * s, 0.15 * s, col);
-    pt.circle_filled(c + vec2(0.02, -0.05) * s, 0.21 * s, col);
-    pt.circle_filled(c + vec2(0.2, 0.06) * s, 0.13 * s, col);
-    pt.rect_filled(Rect::from_min_max(c + vec2(-0.3, 0.05) * s, c + vec2(0.33, 0.19) * s), w::r((0.07 * s) as u8), col);
-}
-
+/// `cloud_col` says what it's drawn on: white-ish clouds for dark backgrounds and skies, grey-blue for light ones.
 pub fn draw_icon(pt: &egui::Painter, c: Pos2, s: f32, code: i32, day: bool, cloud_col: Color32) {
     let (_, sky) = wmo(code);
-    let grey = cloud_col.lerp_to_gamma(Color32::from_gray(0x70), 0.35);
-    match sky {
-        Sky::Clear if code == 1 && day => {
-            sun(pt, c + vec2(0.0, -0.04) * s, s);
-            cloud(pt, c + vec2(0.16, 0.22) * s, s * 0.45, cloud_col);
-        }
-        Sky::Clear => {
-            if day {
-                sun(pt, c, s)
-            } else {
-                moon(pt, c, s, Color32::from_rgb(0xE6, 0xEC, 0xF7))
-            }
-        }
-        Sky::Partly => {
-            if day {
-                sun(pt, c + vec2(0.13, -0.13) * s, s * 0.82);
-            } else {
-                moon(pt, c + vec2(0.14, -0.14) * s, s * 0.8, Color32::from_rgb(0xE6, 0xEC, 0xF7));
-            }
-            cloud(pt, c + vec2(-0.04, 0.08) * s, s * 0.95, cloud_col);
-        }
-        Sky::Cloudy => {
-            cloud(pt, c + vec2(0.12, -0.1) * s, s * 0.7, grey);
-            cloud(pt, c + vec2(-0.03, 0.06) * s, s, cloud_col);
-        }
-        Sky::Fog => {
-            cloud(pt, c + vec2(0.0, -0.1) * s, s * 0.9, cloud_col);
-            for (k, wd) in [(0, 0.5), (1, 0.36)] {
-                let y = c.y + (0.18 + k as f32 * 0.12) * s;
-                pt.line_segment([pos2(c.x - wd * s * 0.6, y), pos2(c.x + wd * s * 0.6, y)], Stroke::new(s * 0.06, grey));
-            }
-        }
-        Sky::Drizzle | Sky::Rain | Sky::Sleet | Sky::Snow | Sky::Storm => {
-            let cc = if sky == Sky::Storm { grey } else { cloud_col };
-            cloud(pt, c + vec2(0.0, -0.12) * s, s, cc);
-            let base = c.y + 0.16 * s;
-            for k in 0..3 {
-                let x = c.x + (k as f32 - 1.0) * 0.17 * s;
-                match sky {
-                    Sky::Snow => {
-                        pt.circle_filled(pos2(x, base + 0.08 * s), s * 0.045, Color32::WHITE);
-                        pt.circle_filled(pos2(x - 0.06 * s, base + 0.2 * s), s * 0.04, Color32::WHITE);
-                    }
-                    Sky::Drizzle => {
-                        pt.circle_filled(pos2(x, base + 0.08 * s), s * 0.035, RAIN);
-                        pt.circle_filled(pos2(x - 0.05 * s, base + 0.2 * s), s * 0.035, RAIN);
-                    }
-                    Sky::Sleet if k == 1 => {
-                        pt.circle_filled(pos2(x, base + 0.12 * s), s * 0.045, Color32::WHITE);
-                    }
-                    Sky::Storm if k == 1 => {}
-                    _ => {
-                        pt.line_segment([pos2(x + 0.04 * s, base + 0.03 * s), pos2(x - 0.04 * s, base + 0.22 * s)], Stroke::new(s * 0.06, RAIN));
-                    }
-                }
-            }
-            if sky == Sky::Storm {
-                let b = |x: f32, y: f32| c + vec2(x, y) * s;
-                pt.add(Shape::convex_polygon(vec![b(0.03, 0.08), b(-0.1, 0.27), b(0.0, 0.27)], BOLT, Stroke::NONE));
-                pt.add(Shape::convex_polygon(vec![b(0.03, 0.24), b(0.08, 0.24), b(-0.04, 0.44)], BOLT, Stroke::NONE));
-            }
-        }
-    }
+    let a = match sky {
+        Sky::Clear if code == 1 => if day { Art::MostlyDay } else { Art::MostlyNight },
+        Sky::Clear => if day { Art::Sun } else { Art::Moon },
+        Sky::Partly => if day { Art::PartlyDay } else { Art::PartlyNight },
+        Sky::Cloudy => Art::Cloudy,
+        Sky::Fog => Art::Fog,
+        Sky::Drizzle => Art::Drizzle,
+        Sky::Rain => Art::Rain,
+        Sky::Sleet => Art::Sleet,
+        Sky::Snow => Art::Snow,
+        Sky::Storm => Art::Storm,
+    };
+    art::draw(pt, c, s, a, cloud_col.r() < 0xE0, Color32::WHITE);
 }
 
 pub fn cloud_color(p: &Palette) -> Color32 {
@@ -970,7 +889,7 @@ fn hourly_card(ui: &mut Ui, p: &Palette, r: Rect, fc: &Forecast, f: bool) {
             let (code, day) = if i == 0 { (fc.current.code, fc.current.is_day) } else { (h.code, h.is_day) };
             draw_icon(ui.painter(), pos2(x, area.top() + 50.0), 30.0, code, day, cc);
             if h.pop >= 20.0 && i > 0 {
-                ui.painter().text(pos2(x, area.top() + 72.0), Align2::CENTER_CENTER, format!("{:.0}%", (h.pop / 10.0).round() * 10.0), semi(10.0), RAIN);
+                ui.painter().text(pos2(x, area.top() + 72.0), Align2::CENTER_CENTER, format!("{:.0}%", (h.pop / 10.0).round() * 10.0), semi(10.0), rain(p));
             }
             let tv = if i == 0 { fc.current.temp } else { h.temp };
             ui.painter().text(pos2(x, area.top() + 92.0), Align2::CENTER_CENTER, temp(tv, f), semi(15.0), p.text);
@@ -1015,7 +934,7 @@ fn days_card(ui: &Ui, p: &Palette, r: Rect, fc: &Forecast, f: bool) {
         let wet = d.pop >= 30.0 && !matches!(wmo(d.code).1, Sky::Clear | Sky::Partly | Sky::Cloudy);
         draw_icon(ui.painter(), pos2(ix, y - if wet { 5.0 } else { 0.0 }), 24.0, d.code, true, cc);
         if wet {
-            ui.painter().text(pos2(ix, y + 11.0), Align2::CENTER_CENTER, format!("{:.0}%", (d.pop / 10.0).round() * 10.0), semi(9.0), RAIN);
+            ui.painter().text(pos2(ix, y + 11.0), Align2::CENTER_CENTER, format!("{:.0}%", (d.pop / 10.0).round() * 10.0), semi(9.0), rain(p));
         }
         let bar_l = r.left() + 186.0;
         let bar_r = r.right() - 60.0;

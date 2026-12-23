@@ -76,7 +76,7 @@ pub static SPECS: &[Spec] = &[
     Spec { id: "cpu", name: "CPU", desc: "Load graph and clock speed", glyph: glyph::PROCESSES, cat: 2, hue: GREEN, size: (6, 4), min: (4, 3), style: 0, opts: &[], extra: None, draw: graph_w },
     Spec { id: "gpu", name: "GPU", desc: "Load, temperature, VRAM", glyph: glyph::GPU, cat: 2, hue: GREEN, size: (6, 4), min: (4, 3), style: 0, opts: &[], extra: None, draw: graph_w },
     Spec { id: "memory", name: "Memory", desc: "RAM in use, with a graph", glyph: glyph::MEMORY, cat: 2, hue: GREEN, size: (6, 4), min: (4, 3), style: 0, opts: &[], extra: None, draw: graph_w },
-    Spec { id: "network", name: "Network", desc: "Download, upload and ping", glyph: "\u{E839}", cat: 2, hue: SKY, size: (8, 4), min: (4, 3), style: 0,
+    Spec { id: "network", name: "Network", desc: "Download, upload and ping", glyph: "\u{E701}", cat: 2, hue: SKY, size: (8, 4), min: (4, 3), style: 0,
         opts: &[Opt::Toggle("ping", "Ping", true)], extra: None, draw: network_w },
     Spec { id: "speedtest", name: "Speed test", desc: "Test your internet, see the last result", glyph: crate::ui::speed::G_SPEED, cat: 2, hue: Color32::from_rgb(0x38, 0xC8, 0xD8), size: (8, 4), min: (4, 3), style: 0, opts: &[], extra: None, draw: speed_w },
     Spec { id: "disks", name: "Drives", desc: "Free space on every drive", glyph: "\u{EDA2}", cat: 2, hue: Color32::from_rgb(0xEE, 0x8A, 0x4C), size: (6, 4), min: (4, 2), style: 0, opts: &[], extra: None, draw: disks },
@@ -105,7 +105,7 @@ pub static SPECS: &[Spec] = &[
     Spec { id: "color", name: "Color", desc: "Your color, pick from the screen, recent ones", glyph: glyph::EYEDROPPER, cat: 4, hue: PINK, size: (6, 4), min: (3, 3), style: 0, opts: &[], extra: None, draw: color_w },
     Spec { id: "calc", name: "Quick math", desc: "Type a sum, Enter copies the answer", glyph: glyph::CALC, cat: 4, hue: Color32::from_rgb(0x5B, 0x9B, 0xF5), size: (6, 3), min: (4, 2), style: 0, opts: &[], extra: None, draw: calc_w },
     Spec { id: "find", name: "Find files", desc: "Search every file, Enter opens Find", glyph: glyph::SEARCH, cat: 4, hue: YELLOW, size: (8, 2), min: (4, 2), style: 0, opts: &[], extra: None, draw: find_w },
-    Spec { id: "ask", name: "Ask AI", desc: "Tell an AI what you ate, did or need; it does it here", glyph: glyph::EDIT, cat: 4, hue: VIOLET, size: (10, 2), min: (5, 1), style: 0, opts: &[], extra: None, draw: ask_w },
+    Spec { id: "ask", name: "Ask AI", desc: "Tell an AI what you ate, did or need; it does it here", glyph: "\u{F4A5}", cat: 4, hue: VIOLET, size: (10, 2), min: (5, 1), style: 0, opts: &[], extra: None, draw: ask_w },
     Spec { id: "image", name: "Picture", desc: "Any image, as decoration or a photo frame", glyph: "\u{EB9F}", cat: 5, hue: PINK, size: (6, 5), min: (1, 1), style: 3,
         opts: &[Opt::Choice("fit", "Fit", &["Fill", "Whole", "Stretch"], 0), Opt::Slider("radius", "Corners", 0.0, 48.0, 12.0), Opt::Slider("opacity", "Opacity", 10.0, 100.0, 100.0)], extra: Some(image_extra), draw: image_w },
     Spec { id: "text", name: "Text", desc: "A heading or a label anywhere", glyph: "\u{E8D2}", cat: 5, hue: VIOLET, size: (8, 2), min: (2, 1), style: 3,
@@ -736,7 +736,7 @@ fn network_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let title = a.as_ref().map_or("Network", |a| a.alias.as_str()).to_string();
     let top = a.as_ref().map(|a| format!("\u{2193} {}   \u{2191} {}", network::rate(a.recv), network::rate(a.send))).unwrap_or_default();
     let in_head = head_fits(ui, r, &title, &top);
-    let body = head(ui, cx, r, "\u{E839}", &title, if in_head { &top } else { "" });
+    let body = head(ui, cx, r, "\u{E701}", &title, if in_head { &top } else { "" });
     let Some(a) = a else {
         if n.ready {
             empty_note(ui, cx, body, "\u{E839}", "Not connected");

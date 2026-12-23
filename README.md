@@ -415,7 +415,7 @@ cargo build --release
   keeps your user folder in panic messages), checks that, and prints the SHA-256.
 - **Performance:** `KTM_LOG=<file>` logs startup timing, `KTM_FRAMES=1` adds per-frame milliseconds. Pages
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
-- **Layout:** `src/main.rs` args + single instance · `ai/` Ask AI (`mod.rs` runs tools and undoes them, `tools.rs` the tools, `engine.rs` runs the Claude / Codex CLI, `serve.rs` the pipe + MCP server), `ui/ask.rs` the bar · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
+- **Layout:** `src/main.rs` args + single instance · `ai/` Ask AI (`mod.rs` runs tools and undoes them, `tools.rs` the tools, `engine.rs` runs the Claude / Codex CLI, `serve.rs` the pipe + MCP server), `ui/ask.rs` the bar · `ui/art.rs` the colored icons (weather, Ask AI; `python tools\icons\make.py` redraws `assets/icons.png`) · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
   the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget, `sky.rs` the living sky) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`), `ui/map.rs` the Map (tile threads + cache), `ui/geo.rs` coordinate parsing / formats / UTM / plus codes / Vincenty, `ui/mixer.rs` the spectral paint mixer, `ui/rx.rs` the regex helper · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
@@ -424,7 +424,7 @@ cargo build --release
 
 ## Status
 
-0.1.1, December 2026. Every page is used daily on Windows 11 and screenshot-tested in dark and light.
+0.1.2, December 2026. Every page is used daily on Windows 11 and screenshot-tested in dark and light.
 
 Tested live: the Find index (3.5M files on C: in 32 s, searches 20-65 ms, 66 MB on disk), Google and
 Cal.com error handling against the real APIs with fake keys, the OAuth loopback redirect, DPAPI round

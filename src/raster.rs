@@ -166,14 +166,13 @@ fn triangle(
     clip: [i32; 4],
     tex: &Tex,
 ) {
-    let mut p = [
-        (v[0].pos.x * ppp, v[0].pos.y * ppp),
-        (v[1].pos.x * ppp, v[1].pos.y * ppp),
-        (v[2].pos.x * ppp, v[2].pos.y * ppp),
-    ];
+    // on a 1/1024 px grid, in f64: every edge value below is exact, so a pixel sitting right on a shared corner
+    // (the middle of a circle's fan) belongs to one triangle instead of being painted by several
+    let grid = |v: f32| ((v * ppp) as f64 * 1024.0).round() / 1024.0;
+    let mut p = v.map(|v| (grid(v.pos.x), grid(v.pos.y)));
     let mut vv = v;
     let mut area = edge(p[0], p[1], p[2]);
-    if area.abs() < 1e-6 {
+    if area == 0.0 {
         return;
     }
     if area < 0.0 {
@@ -191,9 +190,9 @@ fn triangle(
     let inv = 1.0 / area;
     // edge i is opposite vertex i: w_i(px, py) = c_i + a_i * px + b_i * py
     let e = [(p[1], p[2]), (p[2], p[0]), (p[0], p[1])];
-    let mut ea = [0f32; 3];
-    let mut eb = [0f32; 3];
-    let mut ec = [0f32; 3];
+    let mut ea = [0f64; 3];
+    let mut eb = [0f64; 3];
+    let mut ec = [0f64; 3];
     let mut tl = [false; 3];
     for i in 0..3 {
         let (a, b) = e[i];
@@ -231,7 +230,7 @@ fn triangle(
         vv[2].color.to_array(),
     ];
     for y in y0..y1 {
-        let py = y as f32 + 0.5;
+        let py = y as f64 + 0.5;
         // span where all three edge functions are inside
         let mut xl = x0;
         let mut xr = x1;
@@ -276,13 +275,14 @@ fn triangle(
             // one colour, varying uv (pictures, text): u and v are affine along the row, so step them in
             // 16.16 fixed point and filter with integer bilinear instead of float barycentrics per pixel
             None if same_col => {
-                let px0 = xl as f32 + 0.5;
-                let l = [(ec[0] + ea[0] * px0 + eb[0] * py) * inv, (ec[1] + ea[1] * px0 + eb[1] * py) * inv, (ec[2] + ea[2] * px0 + eb[2] * py) * inv];
+                let px0 = xl as f64 + 0.5;
+                let l = [0, 1, 2].map(|i| ((ec[i] + ea[i] * px0 + eb[i] * py) * inv) as f32);
+                let step = ea.map(|a| (a * inv) as f32);
                 let (tw, th) = (tex.w.max(1) as f32, tex.h.max(1) as f32);
                 let u = l[0] * vv[0].uv.x + l[1] * vv[1].uv.x + l[2] * vv[2].uv.x;
                 let v = l[0] * vv[0].uv.y + l[1] * vv[1].uv.y + l[2] * vv[2].uv.y;
-                let du = (ea[0] * vv[0].uv.x + ea[1] * vv[1].uv.x + ea[2] * vv[2].uv.x) * inv;
-                let dv = (ea[0] * vv[0].uv.y + ea[1] * vv[1].uv.y + ea[2] * vv[2].uv.y) * inv;
+                let du = step[0] * vv[0].uv.x + step[1] * vv[1].uv.x + step[2] * vv[2].uv.x;
+                let dv = step[0] * vv[0].uv.y + step[1] * vv[1].uv.y + step[2] * vv[2].uv.y;
                 let mut fx = ((u * tw - 0.5) * 65536.0) as i64;
                 let mut fy = ((v * th - 0.5) * 65536.0) as i64;
                 let dfx = (du * tw * 65536.0) as i64;
@@ -302,14 +302,11 @@ fn triangle(
                 }
             }
             None => {
-                let px0 = xl as f32 + 0.5;
-                let mut wv = [
-                    ec[0] + ea[0] * px0 + eb[0] * py,
-                    ec[1] + ea[1] * px0 + eb[1] * py,
-                    ec[2] + ea[2] * px0 + eb[2] * py,
-                ];
+                let px0 = xl as f64 + 0.5;
+                let mut wv = [0, 1, 2].map(|i| ((ec[i] + ea[i] * px0 + eb[i] * py) * inv) as f32);
+                let step = ea.map(|a| (a * inv) as f32);
                 for d in &mut row[xl as usize..xr as usize] {
-                    let (l0, l1, l2) = (wv[0] * inv, wv[1] * inv, wv[2] * inv);
+                    let [l0, l1, l2] = wv;
                     // gradients (one uv, colours vary) sample the texture once per triangle
                     let t = match flat_tex {
                         Some(t) => t,
@@ -335,9 +332,9 @@ fn triangle(
                     if src[3] != 0 || src[0] != 0 || src[1] != 0 || src[2] != 0 {
                         *d = blend(src, *d);
                     }
-                    wv[0] += ea[0];
-                    wv[1] += ea[1];
-                    wv[2] += ea[2];
+                    wv[0] += step[0];
+                    wv[1] += step[1];
+                    wv[2] += step[2];
                 }
             }
         }
@@ -345,13 +342,13 @@ fn triangle(
 }
 
 #[inline]
-fn edge(a: (f32, f32), b: (f32, f32), p: (f32, f32)) -> f32 {
+fn edge(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> f64 {
     (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)
 }
 
 /// Top-left fill rule (with y down and our winding), so shared edges are drawn exactly once.
 #[inline]
-fn top_left(a: (f32, f32), b: (f32, f32)) -> bool {
+fn top_left(a: (f64, f64), b: (f64, f64)) -> bool {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
     (dy == 0.0 && dx < 0.0) || dy > 0.0
 }
@@ -445,4 +442,25 @@ fn sample(t: &Tex, u: f32, v: f32) -> [u8; 4] {
         o[k] = (top + (bot - top) * ay + 0.5) as u8;
     }
     o
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fan around a corner that lands exactly on a pixel's middle paints every pixel once.
+    #[test]
+    fn a_fan_paints_each_pixel_once() {
+        let tex = Tex { w: 1, h: 1, px: vec![[255; 4]], linear: false };
+        for (cx, cy, r) in [(285.5f32, 695.5f32, 14.0f32), (1000.5, 700.5, 13.5), (40.25, 40.5, 9.0)] {
+            let (w, h) = (1100, 760);
+            let mut fb = vec![0u32; w * h];
+            let at = |x: f32, y: f32| Vertex { pos: egui::pos2(x, y), uv: egui::pos2(0.0, 0.0), color: Color32::from_rgba_premultiplied(100, 0, 0, 100) };
+            let ring: Vec<Vertex> = (0..40).map(|i| (i as f32 / 40.0 * std::f32::consts::TAU).sin_cos()).map(|(s, c)| at(cx - r + c * r, cy + s * r)).collect();
+            for i in 1..39 {
+                triangle(&mut fb, w, 0, [&ring[0], &ring[i], &ring[i + 1]], 1.0, [0, 0, w as i32, h as i32], &tex);
+            }
+            assert!(fb.iter().all(|p| *p == 0 || (*p >> 16) == 100), "painted twice at {cx},{cy}");
+        }
+    }
 }

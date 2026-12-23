@@ -10,7 +10,7 @@ use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone};
 use egui::{self, pos2, vec2, Align2, Color32, Id, Rect, Sense, Stroke, StrokeKind, Ui};
 use serde::{Deserialize, Serialize};
 
-pub const GLYPH: &str = "\u{E726}";
+pub const GLYPH: &str = "\u{E805}";
 const WALK: &str = "\u{E805}";
 const SCALE: &str = "\u{E9D9}";
 const KG_PER_LB: f32 = 0.453_592_37;

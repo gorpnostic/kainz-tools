@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
-pub const GLYPH: &str = "\u{E909}";
+pub const GLYPH: &str = "\u{E819}";
 pub fn hue() -> Color32 {
     Color32::from_rgb(0x3F, 0xC1, 0x8E)
 }

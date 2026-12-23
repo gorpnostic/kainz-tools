@@ -1,6 +1,6 @@
 [package]
 name = "kainz-tools"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 authors = ["Kainz"]
 description = "KainzTools: a toolbox for Windows. Dashboard, weather, calendar, file search, clipboard history, color picker, timers, converters, system monitors, speed test and more."

@@ -1,12 +1,13 @@
 //! Ask AI: a prompt bar that floats over any page (Ctrl+J, or Ctrl+Alt+A from anywhere). What the AI changes shows up
 //! as cards under its answer, each with Undo. The model picker follows Kainz Code's. The AI itself is `ai::engine`.
 
+use super::art::{self, Art};
 use super::cards;
 use super::widgets as w;
 use crate::ai::engine::{self, Engine, Ev, Model, Provider};
 use crate::app::{App, Page};
 use crate::theme::{font, glyph, icon, mix, semi, Palette};
-use egui::{self, pos2, vec2, Align2, Color32, Id, Key, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui};
+use egui::{self, pos2, vec2, Align2, Color32, Id, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
 use serde::{Deserialize, Serialize};
 
 pub const MIC: &str = "\u{E720}";
@@ -76,7 +77,6 @@ pub struct State {
     codex: Vec<Model>,
     /// which CLIs are installed; looked up when the bar opens
     found: Option<[bool; 2]>,
-    logos: Option<[egui::TextureHandle; 2]>,
     log_h: f32,
     mic: bool,
 }
@@ -233,52 +233,13 @@ pub fn repaint_ms(app: &App) -> Option<u64> {
 
 // ---------------------------------------------------------------- drawing
 
-/// The four-pointed star that stands for AI here.
+/// Ask AI's twinkle. `r` is about half its size.
 pub fn sparkle(painter: &egui::Painter, c: Pos2, r: f32, col: Color32) {
-    let star = |c: Pos2, r: f32| {
-        // four concave arms: fan from the middle, so it needs no concave fill
-        const N: usize = 40;
-        let mut m = egui::Mesh::default();
-        m.colored_vertex(c, col);
-        for i in 0..N {
-            let a = i as f32 / N as f32 * std::f32::consts::TAU;
-            let (x, y) = (a.cos().abs(), a.sin().abs());
-            // superellipse with exponent 0.55
-            let k = (x.powf(0.55) + y.powf(0.55)).powf(-1.0 / 0.55);
-            let d = vec2(a.cos(), a.sin()) * k * r;
-            m.colored_vertex(c + d, col);
-            m.colored_vertex(c + d * (1.0 + 0.8 / (k * r).max(1.0)), Color32::TRANSPARENT);
-        }
-        for i in 0..N as u32 {
-            let (a, b) = (1 + i * 2, 1 + (i + 1) % N as u32 * 2);
-            m.add_triangle(0, a, b);
-            m.add_triangle(a, a + 1, b);
-            m.add_triangle(b, a + 1, b + 1);
-        }
-        painter.add(Shape::mesh(m));
-    };
-    star(c + vec2(-r * 0.12, r * 0.12), r * 0.95);
-    star(c + vec2(r * 0.72, -r * 0.68), r * 0.42);
+    art::draw(painter, c, r * 2.3, Art::Ask, false, col);
 }
 
-fn logo(app: &mut App, ctx: &egui::Context, p: Provider) -> egui::TextureId {
-    let l = app.ask.logos.get_or_insert_with(|| {
-        let load = |name: &str, bytes: &[u8]| {
-            let mut rd = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().expect("logo");
-            let mut a = vec![0; 64 * 64];
-            let _ = rd.next_frame(&mut a);
-            let img = egui::ColorImage::new([64, 64], a.iter().map(|a| Color32::from_white_alpha(*a)).collect());
-            ctx.load_texture(name, img, egui::TextureOptions::LINEAR.with_mipmap_mode(None))
-        };
-        [load("logo-claude", include_bytes!("../../assets/ai/claude.png")), load("logo-openai", include_bytes!("../../assets/ai/openai.png"))]
-    });
-    l[(p == Provider::ChatGpt) as usize].id()
-}
-
-fn draw_logo(app: &mut App, ui: &Ui, at: Pos2, size: f32, p: Provider, pal: &Palette) {
-    let t = logo(app, ui.ctx(), p);
-    let col = if p == Provider::Claude { CLAY } else { pal.text };
-    ui.painter().image(t, Rect::from_center_size(at, vec2(size, size)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), col);
+fn draw_logo(ui: &Ui, at: Pos2, size: f32, p: Provider, pal: &Palette) {
+    art::draw(ui.painter(), at, size, if p == Provider::Claude { Art::Claude } else { Art::OpenAi }, false, if p == Provider::Claude { CLAY } else { pal.text });
 }
 
 /// An effort's color, dark enough to read on light themes.
@@ -582,7 +543,7 @@ fn pill(app: &mut App, ui: &mut Ui, p: &Palette, right: Pos2) {
     if on || resp.hovered() {
         ui.painter().rect_filled(r, w::r(9), p.control_hover);
     }
-    draw_logo(app, ui, pos2(r.left() + 16.0, r.center().y), 14.0, m.provider, p);
+    draw_logo(ui, pos2(r.left() + 16.0, r.center().y), 14.0, m.provider, p);
     let nx = ng.size().x;
     ui.painter().galley(pos2(r.left() + 30.0, r.center().y - ng.size().y / 2.0), ng, p.text);
     if let Some(g) = eg {
@@ -646,8 +607,8 @@ fn picker(app: &mut App, ctx: &egui::Context, p: &Palette, content: Rect, corner
                 0 => {
                     ui.painter().text(b.center(), Align2::CENTER_CENTER, glyph::STAR_FILL, icon(15.0), if on { p.text } else { p.text2 });
                 }
-                1 => draw_logo(app, ui, b.center(), 18.0, Provider::Claude, p),
-                _ => draw_logo(app, ui, b.center(), 18.0, Provider::ChatGpt, p),
+                1 => draw_logo(ui, b.center(), 18.0, Provider::Claude, p),
+                _ => draw_logo(ui, b.center(), 18.0, Provider::ChatGpt, p),
             }
             if resp.on_hover_text(["Favorites", "Claude", "ChatGPT"][i]).clicked() {
                 pk.tab = i;
@@ -674,7 +635,7 @@ fn picker(app: &mut App, ctx: &egui::Context, p: &Palette, content: Rect, corner
                 if on || resp.hovered() {
                     ui.painter().rect_filled(row.shrink2(vec2(0.0, 1.0)), w::r(8), if on { p.control_hover } else { p.hover });
                 }
-                draw_logo(app, ui, pos2(row.left() + 17.0, row.center().y), 15.0, m.provider, p);
+                draw_logo(ui, pos2(row.left() + 17.0, row.center().y), 15.0, m.provider, p);
                 let g = ui.painter().layout_no_wrap(w::elide(ui.painter(), &m.name, semi(13.5), row.width() - 120.0), semi(13.5), p.text);
                 let gx = g.size().x;
                 ui.painter().galley(pos2(row.left() + 34.0, row.center().y - g.size().y / 2.0 - 0.5), g, p.text);
@@ -782,7 +743,7 @@ pub fn settings(app: &mut App, ui: &mut Ui, wd: f32) {
         [false, true] => "Ctrl+J, or Ctrl+Alt+A from anywhere. Uses your Codex (ChatGPT) sign-in",
         _ => "Needs Claude Code or Codex, signed in. Both are on the Apps page",
     };
-    let r = cards::card(ui, &p, wd, glyph::EDIT, "Ask AI", sub, w::r(4));
+    let r = cards::card(ui, &p, wd, "\u{F4A5}", "Ask AI", sub, w::r(4));
     if cards::button_right(ui, &p, r, "ask-open", "Open", false) {
         open(app);
     }

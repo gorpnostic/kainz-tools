@@ -167,7 +167,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         } else if resp.hovered() {
             ui.painter().rect_filled(r, w::r(6), p.hover.gamma_multiply(0.6));
         }
-        let g = if c == 0 { "\u{E71D}" } else { ap::CAT_GLYPHS[c - 1] };
+        let g = if c == 0 { "\u{ECAA}" } else { ap::CAT_GLYPHS[c - 1] };
         ui.painter().text(pos2(r.left() + 22.0, r.center().y), Align2::CENTER_CENTER, g, icon(14.0), if on { p.accent_text } else { p.text2 });
         ui.painter().text(pos2(r.left() + 42.0, r.center().y), Align2::LEFT_CENTER, if c == 0 { "All apps" } else { ap::CATS[c - 1] }, if on { semi(13.0) } else { font(13.0) }, if n == 0 { p.text3 } else { p.text });
         ui.painter().text(pos2(r.right() - 10.0, r.center().y), Align2::RIGHT_CENTER, n.to_string(), font(12.0), p.text3);
@@ -574,7 +574,7 @@ fn menu_picks(app: &mut App) {
 fn empty(ui: &Ui, p: &Palette, r: Rect, filter: usize, searching: bool, checking: bool) {
     let c = pos2(r.center().x, r.top() + (r.height() * 0.32).min(170.0));
     ui.painter().circle_filled(c, 34.0, p.g(if p.dark { 0x33 } else { 0xE6 }));
-    ui.painter().text(c, Align2::CENTER_CENTER, "\u{E71D}", icon(28.0), p.text2);
+    ui.painter().text(c, Align2::CENTER_CENTER, "\u{ECAA}", icon(28.0), p.text2);
     let (t, s) = if checking {
         ("Checking what's installed", "This takes a couple of seconds.")
     } else if searching {
