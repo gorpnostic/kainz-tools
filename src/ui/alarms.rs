@@ -1153,7 +1153,7 @@ fn time_list(ctx: &egui::Context, p: &Palette, f: &mut Form) {
         }
         painter.rect_filled(rect, w::r(8), p.flyout);
         painter.rect_stroke(rect, w::r(8), Stroke::new(1.0, p.flyout_border), StrokeKind::Inside);
-        ui.interact(rect, Id::new("alm-times-bg"), Sense::click());
+        ui.allocate_rect(rect, Sense::click()); // allocated so the wheel scrolls this list, not the page under it
         let lr = rect.shrink(4.0);
         let mut lui = ui.new_child(egui::UiBuilder::new().max_rect(lr));
         lui.set_clip_rect(lr);

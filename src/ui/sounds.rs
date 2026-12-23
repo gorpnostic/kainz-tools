@@ -111,7 +111,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         }
         painter.rect_filled(rect, crate::ui::widgets::r(8), p.flyout);
         painter.rect_stroke(rect, crate::ui::widgets::r(8), Stroke::new(1.0, p.flyout_border), StrokeKind::Inside);
-        ui.interact(rect, Id::new("sound-pop-bg"), Sense::click());
+        // allocate (not just interact): the area's size comes from what's allocated, and egui only sends the
+        // scroll wheel to the layer whose area is under the pointer
+        ui.allocate_rect(rect, Sense::click());
         let list_r = Rect::from_min_max(rect.min + vec2(4.0, 4.0), pos2(rect.right() - 4.0, rect.bottom() - 52.0));
         let mut lui = ui.new_child(egui::UiBuilder::new().max_rect(list_r));
         lui.set_clip_rect(list_r);
