@@ -21,6 +21,8 @@ pub mod compress;
 pub mod convert;
 pub mod demo;
 pub mod find;
+pub mod geo;
+pub mod map;
 pub mod input;
 pub mod mini;
 pub mod graph;

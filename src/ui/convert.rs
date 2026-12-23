@@ -15,13 +15,19 @@ pub struct Saved {
     pub from: [usize; 10],
     pub to: [usize; 10],
     pub value: String,
+    /// Coordinates tab: the point, and an optional second point for distance
+    pub coord: String,
+    pub coord2: String,
 }
 
 impl Default for Saved {
     fn default() -> Self {
-        Saved { cat: 0, from: [4, 3, 0, 3, 0, 2, 0, 0, 1, 0], to: [8, 2, 1, 2, 1, 3, 1, 2, 0, 1], value: "1".into() }
+        Saved { cat: 0, from: [4, 3, 0, 3, 0, 2, 0, 0, 1, 0], to: [8, 2, 1, 2, 1, 3, 1, 2, 0, 1], value: "1".into(), coord: "48.8584, 2.2945".into(), coord2: "51.5007, -0.1246".into() }
     }
 }
+
+/// The Coordinates category (not a unit list: its own screen)
+pub const COORDS: usize = 10;
 
 #[derive(Default)]
 pub struct State;
@@ -37,7 +43,7 @@ const fn u(name: &'static str, sym: &'static str, f: f64) -> Unit {
     Unit { name, sym, f }
 }
 
-pub const CATS: [(&str, &str); 10] = [
+pub const CATS: [(&str, &str); 11] = [
     ("Length", "\u{ED5E}"),
     ("Mass", "\u{E7B8}"),
     ("Temperature", glyph::THERMO),
@@ -48,10 +54,12 @@ pub const CATS: [(&str, &str); 10] = [
     ("Volume", "\u{E7E7}"),
     ("Energy", "\u{E945}"),
     ("Angle", "\u{E7AD}"),
+    ("Coordinates", "\u{E81D}"),
 ];
 
 pub fn units(cat: usize) -> &'static [Unit] {
-    static LENGTH: [Unit; 11] = [u("Millimetre", "mm", 0.001), u("Centimetre", "cm", 0.01), u("Metre", "m", 1.0), u("Kilometre", "km", 1000.0), u("Inch", "in", 0.0254), u("Foot", "ft", 0.3048), u("Yard", "yd", 0.9144), u("Mile", "mi", 1609.344), u("Nautical mile", "nmi", 1852.0), u("Minecraft block", "block", 1.0), u("Hammer unit", "hu", 0.01905)];
+    // a degree of latitude: the mean meridian degree on WGS84; a degree of longitude: at the equator (it shrinks with cos(latitude))
+    static LENGTH: [Unit; 13] = [u("Millimetre", "mm", 0.001), u("Centimetre", "cm", 0.01), u("Metre", "m", 1.0), u("Kilometre", "km", 1000.0), u("Inch", "in", 0.0254), u("Foot", "ft", 0.3048), u("Yard", "yd", 0.9144), u("Mile", "mi", 1609.344), u("Nautical mile", "nmi", 1852.0), u("Minecraft block", "block", 1.0), u("Hammer unit", "hu", 0.01905), u("Degree of latitude", "\u{00B0} lat", 111_132.954), u("Degree of longitude (equator)", "\u{00B0} lon", 111_319.491)];
     static MASS: [Unit; 7] = [u("Milligram", "mg", 1e-6), u("Gram", "g", 0.001), u("Kilogram", "kg", 1.0), u("Pound", "lb", 0.453_592_37), u("Ounce", "oz", 0.028_349_523_125), u("Stone", "st", 6.350_293_18), u("Tonne", "t", 1000.0)];
     static TEMP: [Unit; 3] = [u("Celsius", "\u{00B0}C", 0.0), u("Fahrenheit", "\u{00B0}F", 1.0), u("Kelvin", "K", 2.0)];
     static DATA: [Unit; 9] = [u("Bit", "b", 0.125), u("Byte", "B", 1.0), u("Kilobyte", "KB", 1e3), u("Megabyte", "MB", 1e6), u("Gigabyte", "GB", 1e9), u("Terabyte", "TB", 1e12), u("Kibibyte", "KiB", 1024.0), u("Mebibyte", "MiB", 1_048_576.0), u("Gibibyte", "GiB", 1_073_741_824.0)];
@@ -101,10 +109,9 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         let parts: Vec<&str> = id.split(':').collect();
         if let (Some(which), Some(i)) = (parts.get(1), parts.get(2).and_then(|v| v.parse::<usize>().ok())) {
             let c = app.s.convert.cat;
-            if *which == "from" {
-                app.s.convert.from[c] = i;
-            } else {
-                app.s.convert.to[c] = i;
+            let slot = if *which == "from" { app.s.convert.from.get_mut(c) } else { app.s.convert.to.get_mut(c) };
+            if let Some(s) = slot {
+                *s = i;
             }
         }
     }
@@ -131,7 +138,11 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         }
         x += cw + 8.0;
     }
-    let cat = app.s.convert.cat;
+    let cat = app.s.convert.cat.min(COORDS);
+    if cat == COORDS {
+        coords(app, ui, &p, Rect::from_min_max(pos2(body.left(), y + 52.0), body.max));
+        return;
+    }
     let us = units(cat);
     let from = app.s.convert.from[cat].min(us.len() - 1);
     let to = app.s.convert.to[cat].min(us.len() - 1);
@@ -216,6 +227,131 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         if resp.clicked() {
             if let Some(x) = val {
                 copy = Some(calc::plain(x));
+            }
+        }
+    }
+    if let Some(c) = copy {
+        app.copy(&c);
+    }
+}
+
+/// Coordinates: paste a point in any format, see it in every format; a second point gives distance and bearing.
+fn coords(app: &mut App, ui: &mut Ui, p: &crate::theme::Palette, area: Rect) {
+    use super::geo;
+    let hue = Page::Convert.hue();
+    let bad = egui::Color32::from_rgb(0xFF, 0x99, 0xA4);
+    let a = geo::parse(&app.s.convert.coord);
+    let b = geo::parse(&app.s.convert.coord2);
+
+    // ---- the two inputs
+    let main = Rect::from_min_size(area.min, vec2(area.width(), 150.0));
+    panel(ui, p, main);
+    let half = (main.width() - 80.0) / 2.0;
+    let l = Rect::from_min_size(main.min + vec2(20.0, 18.0), vec2(half - 20.0, 114.0));
+    let r = Rect::from_min_size(pos2(main.center().x + 40.0, main.top() + 18.0), vec2(half - 20.0, 114.0));
+    let mut copy = None;
+    let focus_first = app.cli.shot.is_none() && app.frames_on_page_is_first();
+    for (side, rect, label, hint) in [(0, l, "Point", "48.8584, 2.2945"), (1, r, "Second point (for distance)", "optional")] {
+        ui.painter().text(rect.min, Align2::LEFT_TOP, label, semi(12.0), p.text3);
+        let ib = Rect::from_min_size(pos2(rect.left(), rect.top() + 24.0), vec2(rect.width(), 44.0));
+        let txt = if side == 0 { &mut app.s.convert.coord } else { &mut app.s.convert.coord2 };
+        let resp = big_input(ui, p, ib, Id::new("cvco").with(side), txt);
+        if side == 0 && focus_first {
+            resp.request_focus();
+        }
+        if txt.is_empty() {
+            ui.painter().text(pos2(ib.left() + 12.0, ib.center().y), Align2::LEFT_CENTER, hint, light(26.0), p.text3);
+        }
+        let parsed = if side == 0 { a } else { b };
+        let empty = txt.trim().is_empty();
+        let (line, col) = match parsed {
+            Some((la, lo)) => (format!("{:.5}\u{00B0} {}   {:.5}\u{00B0} {}", la.abs(), if la < 0.0 { 'S' } else { 'N' }, lo.abs(), if lo < 0.0 { 'W' } else { 'E' }), p.text2),
+            None if empty => ("Decimal, degrees-minutes-seconds, or a Google Maps link".into(), p.text3),
+            None => ("Can't read that as latitude, longitude".into(), bad),
+        };
+        ui.painter().text(pos2(rect.left() + 2.0, rect.bottom() - 16.0), Align2::LEFT_CENTER, line, font(13.0), col);
+    }
+    // swap the two points
+    let sw = Rect::from_center_size(main.center(), vec2(44.0, 44.0));
+    let sresp = ui.interact(sw, Id::new("cvcoswap"), Sense::click());
+    ui.painter().circle_filled(sw.center(), 21.0, if sresp.hovered() { hue.gamma_multiply(0.3) } else { hue.gamma_multiply(0.16) });
+    ui.painter().text(sw.center(), Align2::CENTER_CENTER, glyph::SWAP, icon(16.0), hue);
+    if sresp.clicked() {
+        let c = &mut app.s.convert;
+        std::mem::swap(&mut c.coord, &mut c.coord2);
+    }
+
+    // ---- every format + the trip
+    let all = Rect::from_min_max(pos2(area.left(), main.bottom() + 16.0), area.max);
+    if all.height() < 80.0 {
+        return;
+    }
+    panel(ui, p, all);
+    let cols = if all.width() > 700.0 { 2 } else { 1 };
+    let cw = (all.width() - 24.0 - 12.0 * (cols as f32 - 1.0)) / cols as f32;
+    let col_x = |c: usize| all.left() + 12.0 + c as f32 * (cw + 12.0);
+    let mut row = |ui: &mut Ui, c: usize, i: usize, name: &str, val: String, strong: bool| {
+        let rr = Rect::from_min_size(pos2(col_x(c), all.top() + 40.0 + i as f32 * 38.0), vec2(cw, 36.0));
+        if rr.bottom() > all.bottom() - 6.0 {
+            return;
+        }
+        let resp = ui.interact(rr, Id::new("cvco-row").with(c).with(i), Sense::click());
+        if resp.hovered() {
+            ui.painter().rect_filled(rr, w::r(4), p.hover);
+        }
+        ui.painter().text(pos2(rr.left() + 12.0, rr.center().y), Align2::LEFT_CENTER, name, font(13.0), if strong { hue } else { p.text2 });
+        let vg = ui.painter().layout_no_wrap(val.clone(), if strong { semi(14.0) } else { font(14.0) }, p.text);
+        let max_w = rr.width() - 170.0;
+        let val_s = if vg.size().x > max_w { w::elide(ui.painter(), &val, font(14.0), max_w) } else { val.clone() };
+        ui.painter().text(pos2(rr.right() - 12.0, rr.center().y), Align2::RIGHT_CENTER, val_s, if strong { semi(14.0) } else { font(14.0) }, p.text);
+        if resp.clicked() {
+            copy = Some(val);
+        }
+        resp.on_hover_text("Click to copy");
+    };
+    match a {
+        None => {
+            cards::caption(ui, p, all.min + vec2(18.0, 14.0), "Every format");
+            ui.painter().text(pos2(all.left() + 24.0, all.top() + 58.0), Align2::LEFT_CENTER, "Type or paste a point above: 48.8584, 2.2945  or  48\u{00B0}51'30\"N 2\u{00B0}17'40\"E", font(13.0), p.text3);
+        }
+        Some((la, lo)) => {
+            cards::caption(ui, p, all.min + vec2(18.0, 14.0), "The point in every format");
+            row(ui, 0, 0, "Decimal degrees", geo::decimal(la, lo), true);
+            row(ui, 0, 1, "Degrees, minutes, seconds", geo::dms(la, lo), false);
+            row(ui, 0, 2, "Degrees, decimal minutes", geo::ddm(la, lo), false);
+            row(ui, 0, 3, "UTM", geo::utm_text(la, lo), false);
+            row(ui, 0, 4, "Plus code", geo::plus_code(la, lo), false);
+            row(ui, 0, 5, "Opposite side of Earth", geo::decimal(-la, if lo > 0.0 { lo - 180.0 } else { lo + 180.0 }), false);
+            let c2 = (cols - 1).min(1);
+            let i0 = if cols == 2 { 0 } else { 7 };
+            if cols == 2 {
+                cards::caption(ui, p, pos2(col_x(1) + 6.0, all.top() + 14.0), "To the second point");
+            }
+            match b {
+                Some(bp) => {
+                    let (d, brg) = geo::distance((la, lo), bp);
+                    // metre-accurate on the WGS84 ellipsoid, so show it to the metre
+                    row(ui, c2, i0, "Distance", if d < 1000.0 { format!("{d:.1} m") } else { format!("{:.3} km", d / 1000.0) }, true);
+                    row(ui, c2, i0 + 1, "Miles", format!("{:.3} mi", d / 1609.344), false);
+                    row(ui, c2, i0 + 2, "Nautical miles", format!("{:.3} nmi", d / 1852.0), false);
+                    row(ui, c2, i0 + 3, "Heading out", format!("{brg:.2}\u{00B0} {}", geo::compass(brg)), false);
+                    let (mla, mlo) = geo::midpoint((la, lo), bp);
+                    row(ui, c2, i0 + 4, "Halfway point", geo::decimal(mla, mlo), false);
+                    // a straight flight at 900 km/h, for a feel of the distance
+                    let h = d / 1000.0 / 900.0;
+                    row(ui, c2, i0 + 5, "Flight at 900 km/h", if h < 1.0 { format!("{:.0} min", h * 60.0) } else { format!("{}h {:02}m", h.floor(), ((h - h.floor()) * 60.0).round() as u32 % 60) }, false);
+                }
+                None if cols == 2 => {
+                    ui.painter().text(pos2(col_x(1) + 12.0, all.top() + 58.0), Align2::LEFT_CENTER, "Add a second point for distance and heading", font(13.0), p.text3);
+                }
+                None => {}
+            }
+            // open both on the map
+            let br = Rect::from_min_size(pos2(all.right() - 140.0, all.top() + 8.0), vec2(128.0, 30.0));
+            let bresp = ui.interact(br, Id::new("cvco-map"), Sense::click());
+            w::paint_button(ui, p, br, &bresp, "Show on map", false, true);
+            if bresp.clicked() {
+                super::map::focus(app, (la, lo), b);
             }
         }
     }

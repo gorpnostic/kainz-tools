@@ -25,6 +25,10 @@ pub fn from_wide(s: &[u16]) -> String {
     String::from_utf16_lossy(&s[..end])
 }
 
+/// Tests that point KT_DATA somewhere take this first (the variable is process-wide; tests run in parallel).
+#[cfg(test)]
+pub static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// %LOCALAPPDATA%\KainzTools (KT_DATA overrides it for tests).
 pub fn data_dir() -> std::path::PathBuf {
     if let Some(d) = std::env::var_os("KT_DATA") {

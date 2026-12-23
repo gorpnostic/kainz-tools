@@ -574,9 +574,9 @@ mod tests {
     /// save, rename, import and dedupe in a throwaway folder
     #[test]
     fn theme_folder() {
+        let _env = crate::sys::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let root = std::env::temp_dir().join(format!("kt-themes-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        // no other test reads KT_DATA
         std::env::set_var("KT_DATA", &root);
         let mut spec = ThemeSpec { kainztools_theme: 1, name: "Ocean night".into(), kind: Kind::Dark, background: "#0B1B2B".into(), text: "#DCE9F5".into(), accent: "#3FB6FF".into(), borders: 0.0 };
         assert_eq!(save(&spec, None).unwrap(), "ocean-night");

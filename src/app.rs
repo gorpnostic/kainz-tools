@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 pub enum Page {
     Home,
     Weather,
+    Map,
     Clock,
     Color,
     Timer,
@@ -42,11 +43,11 @@ impl Page {
         !matches!(self, Page::Home | Page::Settings)
     }
     /// Home, then every group in order (the nav pane, Ctrl+1..9, search)
-    pub const NAV: [Page; 25] = [Page::Home, Page::Weather, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays];
-    pub const TOOLS: [Page; 22] = [Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays];
+    pub const NAV: [Page; 26] = [Page::Home, Page::Weather, Page::Map, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays];
+    pub const TOOLS: [Page; 23] = [Page::Map, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch, Page::Fitness, Page::Calories, Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox, Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays];
     /// The nav pane's groups (captions), in NAV order after Home.
     pub const GROUPS: [(&'static str, &'static [Page]); 4] = [
-        ("Today", &[Page::Weather, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch]),
+        ("Today", &[Page::Weather, Page::Map, Page::Clock, Page::Calendar, Page::Alarms, Page::Timer, Page::Stopwatch]),
         ("Health", &[Page::Fitness, Page::Calories]),
         ("Tools", &[Page::Find, Page::Clipboard, Page::Auth, Page::Calc, Page::Graph, Page::Convert, Page::Color, Page::Compress, Page::Toolbox]),
         ("PC", &[Page::Apps, Page::Disk, Page::Hardware, Page::Network, Page::Speed, Page::Input, Page::Overlays]),
@@ -55,6 +56,7 @@ impl Page {
         match self {
             Page::Home => "Home",
             Page::Weather => "Weather",
+            Page::Map => "Map",
             Page::Clock => "Time",
             Page::Color => "Color",
             Page::Timer => "Timers",
@@ -85,6 +87,7 @@ impl Page {
         match self {
             Page::Home => "Your dashboard",
             Page::Weather => "Now, hourly and 10 days, anywhere",
+            Page::Map => "OpenStreetMap: search, pins, measure distances",
             Page::Clock => "Your time and clocks around the world",
             Page::Color => "Picker, palettes, gradients, contrast checks",
             Page::Timer => "Several countdowns at once, any sound",
@@ -115,6 +118,7 @@ impl Page {
         match self {
             Page::Color => "colour eyedropper hex rgb hsl palette pick gradient contrast wcag converter",
             Page::Weather => "forecast rain temperature sun wind city",
+            Page::Map => "map maps world openstreetmap osm location gps coordinates latitude longitude distance measure pin place where",
             Page::Clock => "clock world time zone timezone offset utc city",
             Page::Timer => "countdown alarm pomodoro",
             Page::Alarms => "alarm clock wake up morning reminder daily weekly monthly yearly birthday snooze ring ringtone sound",
@@ -145,6 +149,7 @@ impl Page {
         match self {
             Page::Home => glyph::HOME,
             Page::Weather => "\u{E753}",
+            Page::Map => ui::map::GLYPH,
             Page::Clock => "\u{E909}",
             Page::Color => glyph::EYEDROPPER,
             Page::Timer => glyph::CLOCK,
@@ -176,6 +181,7 @@ impl Page {
         match self {
             Page::Color => Color32::from_rgb(0xE8, 0x6A, 0xC5),
             Page::Weather => Color32::from_rgb(0x4F, 0xB3, 0xF6),
+            Page::Map => ui::map::hue(),
             Page::Clock => Color32::from_rgb(0x7A, 0x9B, 0xFF),
             Page::Timer => Color32::from_rgb(0xF2, 0xA3, 0x3A),
             Page::Alarms => Color32::from_rgb(0xF0, 0x6E, 0x5A),
@@ -209,6 +215,7 @@ impl Page {
         match self {
             Page::Home => "home",
             Page::Weather => "weather",
+            Page::Map => "map",
             Page::Clock => "time",
             Page::Color => "color",
             Page::Timer => "timer",
@@ -333,6 +340,7 @@ pub struct Saved {
     pub calories: ui::calories::Saved,
     pub overlays: ui::overlays::Saved,
     pub rx: ui::rx::Saved,
+    pub map: ui::map::Saved,
     /// nav groups folded shut (their captions)
     pub nav_folded: Vec<String>,
     pub clipboard: ui::clipboard::Saved,
@@ -390,6 +398,7 @@ impl Default for Saved {
             calories: Default::default(),
             overlays: Default::default(),
             rx: Default::default(),
+            map: Default::default(),
             nav_folded: Vec::new(),
             clipboard: Default::default(),
             disk: Default::default(),
@@ -493,6 +502,7 @@ pub struct App {
     pub calories: ui::calories::State,
     pub overlays: ui::overlays::State,
     pub rx: ui::rx::State,
+    pub map: ui::map::State,
     /// how far the nav list is scrolled (when it's taller than the window)
     pub nav_scroll: f32,
     pub sound_popup: Option<ui::sounds::Popup>,
@@ -560,6 +570,7 @@ impl App {
             calories: Default::default(),
             overlays: Default::default(),
             rx: Default::default(),
+            map: Default::default(),
             nav_scroll: 0.0,
             sound_popup: None,
             auth: Default::default(),
@@ -585,6 +596,8 @@ impl App {
             // screenshot runs: the Color tab, or Weather's all-places view with --tab 1
             match app.page {
                 Page::Weather => app.s.weather.view_all = t == 1,
+                Page::Map => ui::map::demo(&mut app, t),
+                Page::Convert => app.s.convert.cat = t.min(ui::convert::COORDS),
                 Page::Input => app.s.input.tab = t.min(1),
                 Page::Calendar => app.s.calendar.year_view = t == 1,
                 Page::Settings => ui::themes::demo(&mut app, t),
@@ -970,6 +983,7 @@ impl App {
         match self.page {
             Page::Home => ui::dash::show(self, &mut cui, content),
             Page::Weather => ui::weather::show(self, &mut cui, content),
+            Page::Map => ui::map::show(self, &mut cui, content),
             Page::Clock => ui::clock::show(self, &mut cui, content),
             Page::Color => ui::color::show(self, &mut cui, content),
             Page::Timer => ui::timer::show(self, &mut cui, content),

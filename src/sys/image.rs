@@ -176,6 +176,7 @@ mod tests {
     /// Imports a PNG the test writes (KT_DATA points at a temp folder): copied, named by hash, decodable.
     #[test]
     fn import_copies() {
+        let _env = crate::sys::ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let tmp = std::env::temp_dir().join(format!("kt-img-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&tmp);
         std::env::set_var("KT_DATA", tmp.join("data"));
