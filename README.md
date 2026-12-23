@@ -355,7 +355,10 @@ cargo build --release
   changes nothing), `catalog_ids_live` (every Apps id exists in winget, ~50 s), `icons_live` (fetches every app icon into
   `KT_DATA`, ~15 s), `store_live` (Authenticator file round trip, `KT_DATA=<empty dir>`), `screen_live`
   (counts QR codes on your screens right now), `make_ico` (regenerates `assets/app.ico`), `dump_wavs`
-  (writes every built-in sound to `KT_SOUNDS_OUT`), `decode_live` (decodes the file in `KT_DECODE_IN`).
+  (writes every built-in sound to `KT_SOUNDS_OUT`), `decode_live` (decodes the file in `KT_DECODE_IN`),
+  `state_parses` (`KT_STATE=<copy of a state.json>`: run it after changing any saved setting; a file that no
+  longer parses resets everything to defaults). `KT_TILES=<dir>` moves the Map's tile cache (screenshot runs
+  share one so they don't download the same tiles again).
 - **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
   frames]`. `--demo` fills pages with made-up data (24-hour clock; `KT_H12=1` for 12-hour), `--setup N` opens the setup wizard at step N (0-5),

@@ -1574,3 +1574,18 @@ pub fn page_title(ui: &mut egui::Ui, p: &Palette, content: Rect, title: &str, su
     }
     Rect::from_min_max(pos2(content.left() + 28.0, content.top() + 64.0), pos2(content.right() - 28.0, content.bottom() - 20.0))
 }
+
+#[cfg(test)]
+mod tests {
+    /// A real state.json still parses after a change to Saved (load() falls back to defaults silently, which
+    /// would reset every setting): `KT_STATE=<copy of state.json> cargo test --release -- --ignored state_parses`
+    #[test]
+    #[ignore]
+    fn state_parses() {
+        let path = std::env::var("KT_STATE").expect("set KT_STATE to a state.json");
+        let text = std::fs::read_to_string(path).unwrap();
+        if let Err(e) = serde_json::from_str::<super::Saved>(&text) {
+            panic!("state.json no longer parses: {e}");
+        }
+    }
+}
