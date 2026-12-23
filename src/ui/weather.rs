@@ -807,6 +807,38 @@ pub fn gradient_card(pt: &egui::Painter, p: &Palette, r: Rect, top: Color32, bot
     let _ = p;
 }
 
+/// `gradient_card` with real rounded corners (a soft 1 px edge), for cards that sit on a picture or the sky.
+pub fn rounded_gradient(pt: &egui::Painter, r: Rect, radius: f32, top: Color32, bottom: Color32) {
+    let at = |y: f32| crate::theme::mix(top, bottom, ((y - r.top()) / r.height().max(1.0)).clamp(0.0, 1.0));
+    let mut m = Mesh::default();
+    m.colored_vertex(r.center(), at(r.center().y));
+    let rad = radius.min(r.width() / 2.0).min(r.height() / 2.0);
+    let corners = [
+        (pos2(r.right() - rad, r.top() + rad), -90.0f32),
+        (pos2(r.right() - rad, r.bottom() - rad), 0.0),
+        (pos2(r.left() + rad, r.bottom() - rad), 90.0),
+        (pos2(r.left() + rad, r.top() + rad), 180.0),
+    ];
+    const STEPS: u32 = 8;
+    for (c, a0) in corners {
+        for i in 0..=STEPS {
+            let a = (a0 + 90.0 * i as f32 / STEPS as f32).to_radians();
+            let d = vec2(a.cos(), a.sin());
+            let inner = c + d * (rad - 0.5);
+            m.colored_vertex(inner, at(inner.y));
+            m.colored_vertex(c + d * (rad + 0.5), Color32::TRANSPARENT);
+        }
+    }
+    let n = 4 * (STEPS + 1);
+    for i in 0..n {
+        let (a, b) = (1 + i * 2, 1 + (i + 1) % n * 2);
+        m.add_triangle(0, a, b);
+        m.add_triangle(a, a + 1, b);
+        m.add_triangle(b, a + 1, b + 1);
+    }
+    pt.add(Shape::mesh(m));
+}
+
 fn hero_card(ui: &Ui, p: &Palette, r: Rect, pl: &Place, fc: &Forecast, f: bool) {
     let cur = &fc.current;
     let (_, sky) = wmo(cur.code);

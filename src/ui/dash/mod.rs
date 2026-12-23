@@ -8,6 +8,7 @@
 
 pub mod actions;
 pub mod kinds;
+pub mod sky;
 
 use crate::app::App;
 use crate::sys::image as img;
@@ -355,6 +356,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     take_drops(app, &ctx);
 
     background(app, ui, content);
+    living_sky(app, ui, content);
 
     let t = ease(ctx.animate_bool_with_time(Id::new("dash-insp"), app.dash.edit, 0.22));
     let insp_w = INSP_W * t;
@@ -388,6 +390,23 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         keys(app, &ctx);
     }
     checkpoint(app, &ctx);
+}
+
+/// The sky behind a greeting at the top of the board (not over a background picture).
+fn living_sky(app: &App, ui: &Ui, content: Rect) {
+    let b = board(app);
+    if !b.bg.image.is_empty() {
+        return;
+    }
+    let Some(g) = b.widgets.iter().find(|v| v.kind == "greeting" && v.y == 0 && v.b("sky", true)) else { return };
+    // the grid's top last frame tells how far the board is scrolled
+    let body_top = content.top() + 8.0 + BAR_H + 14.0;
+    let scrolled = app.dash.geo.map(|(o, _)| (body_top - o.y).max(0.0)).unwrap_or(0.0);
+    let bottom = body_top + (g.y + g.h) as f32 * (ROW + GAP) + 120.0 - scrolled;
+    if bottom <= content.top() {
+        return;
+    }
+    sky::paint(app, ui, Rect::from_min_max(content.min, pos2(content.right(), bottom)));
 }
 
 fn background(app: &mut App, ui: &mut Ui, content: Rect) {

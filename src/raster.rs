@@ -75,10 +75,12 @@ impl Raster {
         }
     }
 
-    pub fn free_textures(&mut self, d: &TexturesDelta) {
+    /// Drops freed textures and marks the delta as handled (debug builds of egui insist on that).
+    pub fn free_textures(&mut self, d: &mut TexturesDelta) {
         for id in &d.free {
             self.tex.remove(id);
         }
+        d.clear();
     }
 
     pub fn render(&mut self, prims: &[ClippedPrimitive], ppp: f32, clear: Color32) {

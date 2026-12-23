@@ -136,7 +136,7 @@ impl Runner {
         EVENT_LOOP.with(|e| e.set(el as *const ActiveEventLoop));
         OVERLAYS.with(|c| c.borrow_mut().values_mut().for_each(|o| o.seen = false));
         OVL_REPAINT.with(|c| c.set(Duration::MAX));
-        let full = self.ctx.run_ui(raw, |ui| app.ui(ui));
+        let mut full = self.ctx.run_ui(raw, |ui| app.ui(ui));
         EVENT_LOOP.with(|e| e.set(std::ptr::null()));
         OVERLAYS.with(|c| c.borrow_mut().retain(|_, o| o.seen));
         state.handle_platform_output(&window, full.platform_output);
@@ -163,7 +163,7 @@ impl Runner {
                     }
                 }
             }
-            r.free_textures(&full.textures_delta);
+            r.free_textures(&mut full.textures_delta);
         });
         if !self.shown && !self.headless {
             if self.minimized && self.tray {
@@ -487,7 +487,7 @@ fn render_overlay(ctx: &egui::Context, vp: egui::ImmediateViewport<'_>) {
         egui_winit::update_viewport_info(&mut o.info, ctx, &o.window, false);
         let mut raw = o.state.take_egui_input(&o.window);
         raw.viewports.insert(id, o.info.clone());
-        let out = ctx.run_ui(raw, |ui| viewport_ui_cb(ui));
+        let mut out = ctx.run_ui(raw, |ui| viewport_ui_cb(ui));
         o.state.handle_platform_output(&o.window, out.platform_output);
         let ppp = out.pixels_per_point;
         let size = o.window.inner_size();
@@ -501,7 +501,7 @@ fn render_overlay(ctx: &egui::Context, vp: egui::ImmediateViewport<'_>) {
             let mut r = r.borrow_mut();
             r.set_textures(&out.textures_delta);
             r.render_into(&mut o.fb, w, h, &prims, ppp, bg);
-            r.free_textures(&out.textures_delta);
+            r.free_textures(&mut out.textures_delta);
         });
         if o.surface.resize(NonZeroU32::new(w as u32).unwrap(), NonZeroU32::new(h as u32).unwrap()).is_ok() {
             if let Ok(mut buf) = o.surface.buffer_mut() {

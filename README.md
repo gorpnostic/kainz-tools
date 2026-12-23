@@ -41,7 +41,7 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 
 | Tool | What it does |
 |---|---|
-| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, two-factor codes, app updates, alarms, fitness and calories, action buttons that run your own steps, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures |
+| **Home** | A dashboard of widgets on a grid: clock, weather, calendar, timers, system rings, CPU/GPU/memory graphs, network, speed test, notes, shortcuts to apps/files/sites, clipboard, two-factor codes, app updates, alarms, fitness and calories, action buttons that run your own steps, pictures and more. Several boards (tabs), drag to move and resize, glass or solid cards, background pictures. A living sky behind the greeting follows your real sunrise, sunset, weather and moon |
 | **Weather** | Current conditions, hourly and 10-day forecast, feels like, humidity, wind, UV, sun, pressure, visibility; several saved places |
 | **Map** | OpenStreetMap you can drag and zoom: search places or paste coordinates, drop pins, measure real distances (great circles, ellipsoid maths), "what's here?", dark map tiles in the dark theme |
 | **Time** | Your clock and world clocks with time offsets, day/night, and a "plan a time" slider that moves every clock |
@@ -222,6 +222,15 @@ duplicate or delete it. Once and Date alarms switch themselves off after ringing
   box). Click a sound to hear it; the volume setting applies to all of them.
 - **Widget:** Home > Customize > Add widget > Time > **Alarms** lists the next alarms with on/off switches.
 
+## Home's sky and greeting
+
+- **Living sky:** the top of a board that starts with the Greeting widget shows the sky outside right now:
+  stars and the real moon phase at night, sunrise and sunset colors, a sun that moves, clouds from the
+  weather. It uses the place picked on the Weather page (without one, sunrise 7:00 and sunset 19:00), and
+  steps aside for a background picture.
+- **Your day:** under the date, the next event or holiday within 3 days and the next alarm within 16 hours.
+- Turn either off in Home > Customize > the Greeting widget's settings.
+
 ## Action buttons
 
 The **Actions** widget (Home > Customize > Add widget > Tools) is a grid of buttons that each run a list
@@ -358,7 +367,8 @@ cargo build --release
   (writes every built-in sound to `KT_SOUNDS_OUT`), `decode_live` (decodes the file in `KT_DECODE_IN`),
   `state_parses` (`KT_STATE=<copy of a state.json>`: run it after changing any saved setting; a file that no
   longer parses resets everything to defaults). `KT_TILES=<dir>` moves the Map's tile cache (screenshot runs
-  share one so they don't download the same tiles again).
+  share one so they don't download the same tiles again). `KT_SKY=night|sunrise|day|cloudy|sunset` fixes
+  Home's sky in `--demo` runs.
 - **Screenshots with no window on screen:** `KainzTools.exe --shot out.png --page <slug> [--theme
   dark|light|graphite|slate|forest|contrast] [--demo] [--size 1280x820] [--tab N] [--setup N] [--wait
   frames]`. `--demo` fills pages with made-up data (24-hour clock; `KT_H12=1` for 12-hour), `--setup N` opens the setup wizard at step N (0-5),
@@ -370,7 +380,7 @@ cargo build --release
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
 - **Layout:** `src/main.rs` args + single instance · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
-  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`), `ui/map.rs` the Map (tile threads + cache), `ui/geo.rs` coordinate parsing / formats / UTM / plus codes / Vincenty, `ui/mixer.rs` the spectral paint mixer, `ui/rx.rs` the regex helper · `sys/` Windows and
+  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget, `sky.rs` the living sky) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`), `ui/map.rs` the Map (tile threads + cache), `ui/geo.rs` coordinate parsing / formats / UTM / plus codes / Vincenty, `ui/mixer.rs` the spectral paint mixer, `ui/rx.rs` the regex helper · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
   Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `sounds.rs` the built-in sound synths + Media Foundation decoding + playback, `alarm.rs` the thread that rings timers and alarms on time, `otp.rs` Authenticator codes + imports + QR + storage, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.

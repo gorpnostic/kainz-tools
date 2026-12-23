@@ -62,7 +62,7 @@ const LIME: Color32 = Color32::from_rgb(0xA8, 0xB4, 0x50);
 
 pub static SPECS: &[Spec] = &[
     Spec { id: "greeting", name: "Greeting", desc: "Good morning, the date, the time and the weather", glyph: glyph::HOME, cat: 1, hue: BLUE, size: (24, 3), min: (8, 2), style: 3,
-        opts: &[Opt::Text("name", "Name (empty: the one from Settings)", ""), Opt::Toggle("clock", "Show the time", true), Opt::Toggle("weather", "Show the weather", true)], extra: None, draw: greeting },
+        opts: &[Opt::Text("name", "Name (empty: the one from Settings)", ""), Opt::Toggle("clock", "Show the time", true), Opt::Toggle("weather", "Show the weather", true), Opt::Toggle("sky", "Living sky behind it (at the top of the board)", true), Opt::Toggle("day", "Your day under the date", true)], extra: None, draw: greeting },
     Spec { id: "clock", name: "Clock", desc: "Digital or analog, here or any city", glyph: "\u{E917}", cat: 1, hue: Color32::from_rgb(0x7A, 0x9B, 0xFF), size: (6, 4), min: (3, 2), style: 0,
         opts: &[Opt::Choice("style", "Style", &["Digital", "Analog"], 0), Opt::Toggle("seconds", "Seconds", true), Opt::Toggle("date", "Date", true)], extra: Some(clock_extra), draw: clock_w },
     Spec { id: "worldclocks", name: "World clocks", desc: "Your Time page cities, with their offset", glyph: "\u{E909}", cat: 1, hue: Color32::from_rgb(0x7A, 0x9B, 0xFF), size: (6, 5), min: (4, 3), style: 0,
@@ -240,11 +240,21 @@ pub fn ink_on(c: Color32) -> Color32 {
     if crate::theme::lum(c) > 0.5 { Color32::from_rgb(0x14, 0x16, 0x1A) } else { Color32::WHITE }
 }
 
-fn empty_note(ui: &Ui, cx: &Cx, r: Rect, text: &str) {
-    let mut job = egui::text::LayoutJob::simple(text.to_string(), font(12.0), cx.p.text2, r.width() - 8.0);
+/// A widget with nothing to show: its icon in a soft accent circle (when there's room) over a short note.
+fn empty_note(ui: &Ui, cx: &Cx, r: Rect, g: &str, text: &str) {
+    let mut job = egui::text::LayoutJob::simple(text.to_string(), font(12.5), cx.p.text2, (r.width() - 24.0).min(260.0));
     job.halign = egui::Align::Center;
-    let g = ui.painter().layout_job(job);
-    ui.painter().galley(pos2(r.center().x, r.center().y - g.size().y / 2.0), g, cx.p.text2);
+    let tg = ui.painter().layout_job(job);
+    let with_icon = !g.is_empty() && r.height() >= 110.0;
+    let total = tg.size().y + if with_icon { 64.0 } else { 0.0 };
+    let top = r.center().y - total / 2.0;
+    if with_icon {
+        let c = pos2(r.center().x, top + 24.0);
+        ui.painter().circle_filled(c, 26.0, cx.acc.gamma_multiply(0.13));
+        ui.painter().circle_stroke(c, 26.0, Stroke::new(1.0, cx.acc.gamma_multiply(0.25)));
+        ui.painter().text(c, Align2::CENTER_CENTER, g, icon(19.0), cx.acc);
+    }
+    ui.painter().galley(pos2(r.center().x, top + total - tg.size().y), tg, cx.p.text2);
 }
 
 fn hw(app: &App, cx: &Cx) -> crate::sys::monitor::Hw {
@@ -299,9 +309,15 @@ fn fit(ui: &Ui, text: &str, f: fn(f32) -> egui::FontId, w: f32, h: f32, lo: f32,
 fn greeting(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let p = cx.p;
     let (h, m, _, wday, d, mo, _) = time_parts("");
-    let greet = match h {
-        5..=11 => "Good morning",
-        12..=17 => "Good afternoon",
+    let greet = match (mo, d, h) {
+        (12, 24, _) => "Merry Christmas Eve",
+        (12, 25, _) => "Merry Christmas",
+        (12, 31, 18..) => "Happy New Year's Eve",
+        (1, 1, _) => "Happy New Year",
+        (10, 31, _) => "Happy Halloween",
+        (_, _, 0..=4) => "Up late",
+        (_, _, 5..=11) => "Good morning",
+        (_, _, 12..=17) => "Good afternoon",
         _ => "Good evening",
     };
     let name = match wd.s("name").trim() {
@@ -317,7 +333,16 @@ fn greeting(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let cy = r.center().y;
     let right = r.right() - if wd.style == 3 { 0.0 } else { 24.0 };
     ui.painter().with_clip_rect(r).text(pos2(x, cy - big * 0.45), Align2::LEFT_CENTER, line, semi(big), p.text);
-    ui.painter().with_clip_rect(r).text(pos2(x, cy + big * 0.62), Align2::LEFT_CENTER, format!("{}, {} {}", WEEKDAYS[wday as usize], d, MONTHS[mo as usize - 1]), font((big * 0.45).max(12.0)), p.text2);
+    let mut sub = format!("{}, {} {}", WEEKDAYS[wday as usize], d, MONTHS[mo as usize - 1]);
+    if wd.b("day", true) {
+        for bit in your_day(app) {
+            sub.push_str("   \u{00B7}   ");
+            sub.push_str(&bit);
+        }
+    }
+    let sf = font((big * 0.45).max(12.0));
+    let sub = w::elide(ui.painter(), &sub, sf.clone(), avail);
+    ui.painter().with_clip_rect(r).text(pos2(x, cy + big * 0.62), Align2::LEFT_CENTER, sub, sf, p.text2);
     if show_clock {
         let (hh, h12) = if clock::h12(app) { (if h % 12 == 0 { 12 } else { h % 12 }, true) } else { (h, false) };
         let txt = if h12 { format!("{hh}:{m:02}") } else { format!("{hh:02}:{m:02}") };
@@ -332,6 +357,32 @@ fn greeting(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
             }
         }
     }
+}
+
+/// The greeting's second line after the date: the next thing on your calendar in the next 3 days, and your
+/// next alarm if it rings within 16 hours.
+fn your_day(app: &App) -> Vec<String> {
+    use chrono::{Local, TimeZone, Timelike};
+    let mut out = Vec::new();
+    let today = calendar::today();
+    if let Some((date, title, _)) = calendar::upcoming(app, 1, 3).into_iter().next() {
+        out.push(match (date - today).num_days() {
+            0 => format!("Today: {title}"),
+            1 => format!("{title} tomorrow"),
+            n => format!("{title} in {n} days"),
+        });
+    }
+    let now = crate::sys::now_ms();
+    if let Some((t, _)) = crate::ui::alarms::next(app) {
+        if t > now && t - now < 16 * 3_600_000 {
+            if let Some(lt) = Local.timestamp_millis_opt(t).single() {
+                let (hh, mm) = (lt.hour(), lt.minute());
+                let s = if clock::h12(app) { format!("{}:{mm:02} {}", if hh % 12 == 0 { 12 } else { hh % 12 }, if hh < 12 { "AM" } else { "PM" }) } else { format!("{hh:02}:{mm:02}") };
+                out.push(format!("Alarm {s}"));
+            }
+        }
+    }
+    out
 }
 
 fn clock_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
@@ -402,7 +453,7 @@ fn worldclocks(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     let body = head(ui, cx, r, "\u{E909}", "World clocks", "");
     let cities = app.s.clock.cities.clone();
     if cities.is_empty() {
-        empty_note(ui, cx, body, "Add cities on the Time page and they show up here");
+        empty_note(ui, cx, body, "\u{E909}", "Add cities on the Time page and they show up here");
         return;
     }
     let h12 = clock::h12(app);
@@ -442,13 +493,13 @@ fn weather_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let Some(pl) = weather_place(app, wd) else {
         if wd.style != 3 {
             let body = head(ui, cx, r, "\u{E753}", "Weather", "");
-            empty_note(ui, cx, body, "Add a place on the Weather page");
+            empty_note(ui, cx, body, "\u{E753}", "Add a place on the Weather page");
         }
         return;
     };
     let Some(fc) = pl.fc.clone() else {
         let body = head(ui, cx, r, "\u{E753}", &pl.name, "");
-        empty_note(ui, cx, body, "Loading the forecast...");
+        empty_note(ui, cx, body, "", "Loading the forecast...");
         return;
     };
     let f = weather::fahrenheit(app);
@@ -456,7 +507,7 @@ fn weather_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let sky = wd.b("sky", true);
     let (ink, ink2) = if sky {
         let (top, bot) = weather::sky_colors(weather::wmo(c.code).1, c.is_day);
-        weather::gradient_card(ui.painter(), p, r, top, bot);
+        weather::rounded_gradient(ui.painter(), r, 8.0, top, bot);
         (Color32::WHITE, Color32::from_white_alpha(200))
     } else {
         (p.text, p.text2)
@@ -669,7 +720,7 @@ fn network_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let body = head(ui, cx, r, "\u{E839}", &title, if in_head { &top } else { "" });
     let Some(a) = a else {
         if n.ready {
-            empty_note(ui, cx, body, "Not connected");
+            empty_note(ui, cx, body, "\u{E839}", "Not connected");
         }
         return;
     };
@@ -820,7 +871,7 @@ fn timers(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let presets = wd.b("presets", true) && body.height() > 70.0;
     let list = Rect::from_min_max(body.min, pos2(body.right(), body.bottom() - if presets { 40.0 } else { 0.0 }));
     if app.s.timers.is_empty() {
-        empty_note(ui, cx, list, "No timers yet");
+        empty_note(ui, cx, list, "\u{E916}", "No timers yet");
     }
     let rh = 44.0;
     let mut act: Option<(usize, u8)> = None;
@@ -986,7 +1037,7 @@ fn shortcuts(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let labels = wd.b("labels", true);
     let n = wd.list.len();
     if n == 0 {
-        empty_note(ui, cx, r.shrink(PAD), "Add shortcuts in the editor (Customize)");
+        empty_note(ui, cx, r.shrink(PAD), "\u{E71B}", "Add shortcuts in the editor (Customize)");
         return;
     }
     let inner = r.shrink(10.0);
@@ -1105,7 +1156,7 @@ fn clipboard_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     let p = cx.p;
     let body = head(ui, cx, r, "\u{E77F}", "Clipboard", if app.s.clipboard.paused { "paused" } else { "" });
     if app.clip.items.is_empty() {
-        empty_note(ui, cx, body, "Copy something and it shows up here");
+        empty_note(ui, cx, body, "\u{E77F}", "Copy something and it shows up here");
         return;
     }
     let now = crate::sys::now_ms();
@@ -1153,7 +1204,7 @@ fn alarms_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     };
     let body = head(ui, cx, r, alarms::GLYPH, "Alarms", &right);
     if app.s.alarms.list.is_empty() {
-        empty_note(ui, cx, body, "Add alarms on the Alarms page");
+        empty_note(ui, cx, body, "\u{EA8F}", "Add alarms on the Alarms page");
         let resp = ui.interact(r, cx.id.with("ae"), if cx.live { Sense::click() } else { Sense::hover() });
         if cx.live && resp.clicked() {
             app.set_page(Page::Alarms);
@@ -1320,7 +1371,7 @@ fn auth_w(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let right = if list.iter().any(|e| e.kind != Kind::Hotp && e.period == 30) { format!("{}s", left.ceil() as i64) } else { String::new() };
     let body = head(ui, cx, r, auth::GLYPH, "Authenticator", &right);
     if list.is_empty() {
-        empty_note(ui, cx, body, if q.is_empty() { "Add accounts on the Authenticator page" } else { "No accounts match this widget's filter" });
+        empty_note(ui, cx, body, auth::GLYPH, if q.is_empty() { "No codes yet. Click to add your first account on the Authenticator page" } else { "No accounts match this widget's filter" });
         let resp = ui.interact(r, cx.id.with("ae"), if cx.live { Sense::click() } else { Sense::hover() });
         if cx.live && resp.clicked() {
             app.set_page(Page::Auth);
@@ -1402,7 +1453,7 @@ fn apps_w(app: &mut App, ui: &mut Ui, r: Rect, _wd: &mut Widget, cx: &Cx) {
     let list = Rect::from_min_max(body.min, pos2(body.right(), body.bottom() - if foot { 42.0 } else { 0.0 }));
     let mut open = false;
     if !done {
-        empty_note(ui, cx, list, if busy { "Checking what's installed\u{2026}" } else if cx.live { "Couldn't ask winget what's installed" } else { "Shows apps with updates" });
+        empty_note(ui, cx, list, "", if busy { "Checking what's installed\u{2026}" } else if cx.live { "Couldn't ask winget what's installed" } else { "Shows apps with updates" });
     } else if ups.is_empty() {
         let c = pos2(list.center().x, list.center().y - 14.0);
         ui.painter().circle_filled(c, 18.0, GREEN.gamma_multiply(0.18));
