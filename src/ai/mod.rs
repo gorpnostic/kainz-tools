@@ -313,6 +313,21 @@ mod tests {
     }
 
     #[test]
+    fn the_goal_follows_the_profile() {
+        let (mut a, ctx) = app();
+        a.s.calories.worked_out = true;
+        let mut go = |a: &mut App, t: &str, v: Value| call(a, &ctx, "t", t, &v).unwrap();
+        go(&mut a, "log_weight", json!({ "weight": 80, "unit": "kg" }));
+        let (v, _) = go(&mut a, "set_profile", json!({ "birthday": "1990-01-01", "sex": "male", "height_cm": 180, "activity": "Moderate", "aim": "Lose", "avoid": "peanuts" }));
+        assert_eq!((v["avoid"].as_str(), v["age"].as_f64()), (Some("peanuts"), crate::ui::profile::age(&a).map(|x| x as f64)));
+        let was = a.s.calories.goal;
+        go(&mut a, "log_weight", json!({ "weight": 90, "unit": "kg" }));
+        // 10 kg more burns 10 * 10 * 1.55 more
+        assert!((a.s.calories.goal - was - 155.0).abs() <= 10.0, "{was} {}", a.s.calories.goal);
+        assert!(call(&mut a, &ctx, "t", "set_profile", &json!({ "diet": "air" })).is_err());
+    }
+
+    #[test]
     fn a_failed_call_changes_nothing() {
         let (mut a, ctx) = app();
         let before = serde_json::to_value(&a.s).unwrap();
@@ -359,7 +374,7 @@ mod tests {
         go("remove_widget", json!({ "id": w["id"] }));
         go("set_settings", json!({ "theme": "forest", "volume": 40 }));
         go("open_page", json!({ "page": "calories" }));
-        for t in ["overview", "food_day", "list_alarms", "weather", "settings", "search_food"] {
+        for t in ["overview", "profile", "food_day", "list_alarms", "weather", "settings", "search_food"] {
             go(t, json!({ "query": "egg" }));
         }
         assert!(a.page == Page::Calories && a.s.theme == crate::app::ThemeMode::Forest);

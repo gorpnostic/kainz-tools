@@ -273,6 +273,12 @@ pub struct State {
     goal: Option<GoalForm>,
 }
 
+impl State {
+    pub fn close_goal(&mut self) {
+        self.goal = None;
+    }
+}
+
 struct Add {
     meal: usize,
     query: String,
@@ -304,11 +310,8 @@ struct GoalForm {
     split: usize,
     water: f32,
     count_exercise: bool,
-    body: Body,
-    /// in the units shown
-    weight: f32,
-    feet: f32,
-    inches: f32,
+    activity: usize,
+    aim: usize,
 }
 
 // ---------------------------------------------------------------- numbers
@@ -373,7 +376,9 @@ pub fn bmr(b: &Body, kg: f32) -> f32 {
 pub fn worked_out(b: &Body, kg: f32) -> (f32, f32, f32) {
     let r = bmr(b, kg);
     let m = r * ACTIVITY[b.activity.min(4)].2;
-    let g = (m + AIMS[b.aim.min(2)].1).max(1200.0);
+    // teenagers don't get a deficit
+    let d = AIMS[b.aim.min(2)].1;
+    let g = (m + if b.age < 18.0 { d.max(0.0) } else { d }).max(1200.0);
     (r, m, (g / 10.0).round() * 10.0)
 }
 
@@ -448,6 +453,10 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     if cards::icon_text_button(ui, &p, gb, Id::new("cal-goal"), glyph::SETTINGS, "Goal", false) {
         open_goal(app);
     }
+    let gb = Rect::from_min_size(pos2(gb.left() - 8.0 - 100.0, gb.top()), vec2(100.0, 32.0));
+    if cards::icon_text_button(ui, &p, gb, Id::new("cal-prof"), super::profile::GLYPH, "Profile", false) {
+        super::profile::open(app);
+    }
     let nx = Rect::from_min_size(pos2(gb.left() - 16.0 - 34.0, gb.top()), vec2(34.0, 32.0));
     let tb = Rect::from_min_size(pos2(nx.left() - 4.0 - 74.0, gb.top()), vec2(74.0, 32.0));
     let pv = Rect::from_min_size(pos2(tb.left() - 4.0 - 34.0, gb.top()), vec2(34.0, 32.0));
@@ -464,6 +473,7 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
     let mut sui = ui.new_child(egui::UiBuilder::new().max_rect(body));
     sui.set_clip_rect(body.expand2(vec2(6.0, 0.0)));
     egui::ScrollArea::vertical().id_salt("calories").auto_shrink([false, false]).show(&mut sui, |ui| {
+        super::profile::ask(app, ui, &p, body.width(), "Birthday, height and weight give you a calorie goal that fits you");
         page_body(app, ui, &p, body.width(), d);
     });
 
@@ -1050,25 +1060,23 @@ fn commit(app: &mut App, a: Add, d: NaiveDate) {
 
 fn open_goal(app: &mut App) {
     let c = &app.s.calories;
-    let lb = fitness::lbs(app);
-    let kg = fitness::body_kg(app).unwrap_or(if c.body.male { 80.0 } else { 65.0 });
-    let inch = c.body.cm / 2.54;
     app.calories.goal = Some(GoalForm {
         calc: c.worked_out,
         goal: c.goal,
         split: c.split,
         water: c.water_goal as f32,
         count_exercise: c.count_exercise,
-        body: c.body.clone(),
-        weight: (fitness::to_disp(kg, lb) * 10.0).round() / 10.0,
-        feet: (inch / 12.0).floor(),
-        inches: (inch % 12.0).round(),
+        activity: c.body.activity,
+        aim: c.body.aim,
     });
 }
 
 fn goal_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
     let Some(mut f) = app.calories.goal.take() else { return };
-    let lb = fitness::lbs(app);
+    // age, height, weight and sex come from the profile
+    let you = super::profile::ready(app);
+    let line = super::profile::line(app);
+    let mut edit = false;
     let mut out = None;
     w::dialog(ui.ctx(), p, "Daily goal", 560.0, |ui| {
         let x0 = ui.max_rect().left() + 24.0;
@@ -1088,56 +1096,36 @@ fn goal_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
         ui.add_space(16.0);
         if f.calc {
             let r = row(ui, 32.0);
-            label(ui, r, "Body");
-            if let Some(i) = cards::segmented(ui, p, Rect::from_min_size(pos2(r.left() + lx, r.top()), vec2(170.0, 32.0)), Id::new("cal-g-sex"), &["Male", "Female"], (!f.body.male) as usize) {
-                f.body.male = i == 0;
-            }
-            let ar = Rect::from_min_size(pos2(r.left() + lx + 190.0, r.top()), vec2(64.0, 32.0));
-            w::num_box(ui, p, ar, Id::new("cal-g-age"), &mut f.body.age, 0, "30");
-            ui.painter().text(pos2(ar.right() + 8.0, r.center().y), Align2::LEFT_CENTER, "years old", font(13.0), p.text2);
-            ui.add_space(10.0);
-            let r = row(ui, 32.0);
-            label(ui, r, "Height");
-            if lb {
-                let a1 = Rect::from_min_size(pos2(r.left() + lx, r.top()), vec2(56.0, 32.0));
-                w::num_box(ui, p, a1, Id::new("cal-g-ft"), &mut f.feet, 0, "5");
-                ui.painter().text(pos2(a1.right() + 6.0, r.center().y), Align2::LEFT_CENTER, "ft", font(13.0), p.text2);
-                let a2 = Rect::from_min_size(pos2(a1.right() + 30.0, r.top()), vec2(56.0, 32.0));
-                w::num_box(ui, p, a2, Id::new("cal-g-in"), &mut f.inches, 0, "10");
-                ui.painter().text(pos2(a2.right() + 6.0, r.center().y), Align2::LEFT_CENTER, "in", font(13.0), p.text2);
-                f.body.cm = (f.feet * 12.0 + f.inches) * 2.54;
-            } else {
-                let a1 = Rect::from_min_size(pos2(r.left() + lx, r.top()), vec2(80.0, 32.0));
-                w::num_box(ui, p, a1, Id::new("cal-g-cm"), &mut f.body.cm, 0, "175");
-                ui.painter().text(pos2(a1.right() + 8.0, r.center().y), Align2::LEFT_CENTER, "cm", font(13.0), p.text2);
-            }
-            let wr = Rect::from_min_size(pos2(r.left() + lx + 190.0, r.top()), vec2(80.0, 32.0));
-            w::num_box(ui, p, wr, Id::new("cal-g-w"), &mut f.weight, 1, "0");
-            ui.painter().text(pos2(wr.right() + 8.0, r.center().y), Align2::LEFT_CENTER, fitness::unit(lb), font(13.0), p.text2);
+            label(ui, r, "You");
+            let t = if you.is_some() { line.as_str() } else { "Needs your birthday, sex, height and weight" };
+            ui.painter().text(pos2(r.left() + lx, r.center().y), Align2::LEFT_CENTER, t, font(13.0), p.text);
+            let er = Rect::from_min_size(pos2(r.right() - 110.0, r.top()), vec2(110.0, 32.0));
+            edit = cards::button_at(ui, p, er, Id::new("cal-g-prof"), "Edit profile", you.is_none(), true);
             ui.add_space(10.0);
             let r = row(ui, 32.0);
             label(ui, r, "Activity");
             let names: Vec<&str> = ACTIVITY.iter().map(|a| a.0).collect();
-            if let Some(i) = cards::segmented(ui, p, Rect::from_min_max(pos2(r.left() + lx, r.top()), r.max), Id::new("cal-g-act"), &names, f.body.activity) {
-                f.body.activity = i;
+            if let Some(i) = cards::segmented(ui, p, Rect::from_min_max(pos2(r.left() + lx, r.top()), r.max), Id::new("cal-g-act"), &names, f.activity) {
+                f.activity = i;
             }
             let r = row(ui, 22.0);
-            ui.painter().text(pos2(r.left() + lx, r.center().y + 2.0), Align2::LEFT_CENTER, ACTIVITY[f.body.activity.min(4)].1, font(12.0), p.text3);
+            ui.painter().text(pos2(r.left() + lx, r.center().y + 2.0), Align2::LEFT_CENTER, ACTIVITY[f.activity.min(4)].1, font(12.0), p.text3);
             ui.add_space(8.0);
             let r = row(ui, 32.0);
             label(ui, r, "Aim");
-            if let Some(i) = cards::segmented(ui, p, Rect::from_min_size(pos2(r.left() + lx, r.top()), vec2(280.0, 32.0)), Id::new("cal-g-aim"), &["Lose", "Maintain", "Gain"], f.body.aim) {
-                f.body.aim = i;
+            if let Some(i) = cards::segmented(ui, p, Rect::from_min_size(pos2(r.left() + lx, r.top()), vec2(280.0, 32.0)), Id::new("cal-g-aim"), &["Lose", "Maintain", "Gain"], f.aim) {
+                f.aim = i;
             }
             ui.add_space(14.0);
-            let kg = fitness::from_disp(f.weight, lb);
-            let (b, m, g) = worked_out(&f.body, kg);
-            f.goal = g;
+            let sums = you.as_ref().map(|(b, kg)| worked_out(&Body { activity: f.activity, aim: f.aim, ..b.clone() }, *kg));
+            if let Some((_, _, g)) = sums {
+                f.goal = g;
+            }
             let r = row(ui, 56.0);
             ui.painter().rect_filled(r, w::r(6), hue().gamma_multiply(if p.dark { 0.12 } else { 0.10 }));
-            let gr = ui.painter().text(pos2(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, thousands(g), light(32.0), p.text);
+            let gr = ui.painter().text(pos2(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, thousands(f.goal), light(32.0), p.text);
             ui.painter().text(pos2(gr.right() + 8.0, r.center().y + 6.0), Align2::LEFT_CENTER, "kcal a day", font(13.0), p.text2);
-            let note = format!("Resting burn {} \u{00B7} to stay the same {}", thousands(b), thousands(m));
+            let note = sums.map_or("Your goal for now".to_string(), |(b, m, _)| format!("Resting burn {} \u{00B7} to stay the same {}", thousands(b), thousands(m)));
             ui.painter().text(pos2(r.right() - 16.0, r.center().y), Align2::RIGHT_CENTER, note, font(12.0), p.text2);
         } else {
             let r = row(ui, 32.0);
@@ -1177,22 +1165,13 @@ fn goal_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
             c.split = f.split;
             c.water_goal = f.water as u32;
             c.count_exercise = f.count_exercise;
-            c.worked_out = f.calc;
-            c.body = f.body.clone();
-            if f.calc && f.weight > 0.0 {
-                let kg = fitness::from_disp(f.weight, lb);
-                if fitness::body_kg(app).is_none_or(|old| (old - kg).abs() > 0.05) {
-                    let day = fitness::day_key(today());
-                    let ws = &mut app.s.fitness.weights;
-                    match ws.iter_mut().find(|x| x.day == day) {
-                        Some(x) => x.kg = kg,
-                        None => ws.push(fitness::Weigh { day, kg }),
-                    }
-                    ws.sort_by(|a, b| a.day.cmp(&b.day));
-                }
-            }
+            c.worked_out = f.calc && you.is_some();
+            c.body.activity = f.activity;
+            c.body.aim = f.aim;
+            super::profile::refresh(app);
         }
         Some(_) => {}
+        None if edit => super::profile::open(app),
         None if esc => {}
         None => app.calories.goal = Some(f),
     }
@@ -1203,7 +1182,8 @@ fn goal_dialog(app: &mut App, ui: &mut Ui, p: &Palette) {
 pub fn seed_demo(app: &mut App) {
     let t = today();
     let c = &mut app.s.calories;
-    c.goal = 2250.0;
+    c.goal = 2310.0;
+    c.water_goal = 9;
     c.split = 1;
     c.worked_out = true;
     c.body = Body { male: true, age: 29.0, cm: 180.0, activity: 2, aim: 0 };
@@ -1258,6 +1238,15 @@ pub fn demo(app: &mut App, tab: usize) {
             app.calories.add = Some(a);
         }
         3 => open_goal(app),
+        5 => super::profile::open(app),
+        6 => {
+            app.s.profile = Default::default();
+            app.s.calories.worked_out = false;
+        }
+        7 => {
+            demo(app, 6);
+            super::profile::open(app);
+        }
         4 => app.calories.day = Some(today() - Duration::days(2)),
         _ => {}
     }

@@ -311,6 +311,7 @@ fn greeting(app: &mut App, ui: &mut Ui, r: Rect, wd: &mut Widget, cx: &Cx) {
     let p = cx.p;
     let (h, m, _, wday, d, mo, _) = time_parts("");
     let greet = match (mo, d, h) {
+        _ if crate::ui::profile::birthday_today(app) => "Happy birthday",
         (12, 24, _) => "Merry Christmas Eve",
         (12, 25, _) => "Merry Christmas",
         (12, 31, 18..) => "Happy New Year's Eve",

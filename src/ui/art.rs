@@ -90,6 +90,8 @@ fn shrink(src: &[[f32; 4]], from: usize, n: usize) -> ColorImage {
 
 /// The twinkle's gradient, made from the theme's accent: lighter at the top left, a step further round the color wheel at the bottom right (blue goes to violet, green to teal).
 fn twinkle(src: &mut [[f32; 4]], n: usize, accent: Color32) {
+    // grey accents (Graphite) get the usual blue
+    let accent = if egui::ecolor::Hsva::from(accent).s < 0.15 { Color32::from_rgb(0x4C, 0xC2, 0xFF) } else { accent };
     let from = accent.lerp_to_gamma(Color32::WHITE, 0.35);
     let mut h = egui::ecolor::Hsva::from(accent);
     h.h = (h.h + 0.07).fract();

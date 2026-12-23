@@ -2,7 +2,7 @@
 //! apps, and the Actions widget's buttons (they can run commands).
 
 use crate::app::{App, Page, ThemeMode};
-use crate::ui::{alarms, calendar, calories, dash, fitness, timer, weather};
+use crate::ui::{alarms, calendar, calories, dash, fitness, profile, timer, weather};
 use chrono::{Datelike, Duration, Local, NaiveDate, Timelike};
 use serde_json::{json, Map, Value};
 
@@ -63,6 +63,13 @@ fn table() -> Vec<(&'static str, bool, &'static str, &'static [&'static str], Va
         })),
         ("remove_workout", false, "Remove a workout by id.", &["id"], json!({ "id": id })),
         ("log_weight", false, "Log body weight.", &["weight"], json!({ "weight": num, "unit": { "type": "string", "enum": ["lb", "kg"] }, "date": date })),
+        ("profile", true, "Age, birthday, sex, height, weight, goal weight, aim, activity, diet, and what the user avoids (allergies, dislikes). Read it before suggesting food or workouts.", &[], json!({})),
+        ("set_profile", false, "Change the user's profile. Only the fields you pass change; a calorie goal worked out from it follows.", &[], json!({
+            "birthday": { "type": "string", "description": "YYYY-MM-DD" }, "sex": { "type": "string", "enum": ["male", "female"] }, "height_cm": num,
+            "goal_weight": { "type": "number", "description": "0 clears it" }, "unit": { "type": "string", "enum": ["lb", "kg"], "description": "for goal_weight; default the user's" },
+            "aim": { "type": "string", "enum": ["Lose", "Maintain", "Gain"] }, "activity": { "type": "string", "enum": calories::ACTIVITY.map(|a| a.0) },
+            "diet": { "type": "string", "enum": profile::DIETS }, "avoid": { "type": "string", "description": "the whole list, replaces what was there" }
+        })),
         ("list_alarms", true, "All alarms with ids, when they repeat and when they ring next.", &[], json!({})),
         ("set_alarm", false, "Add an alarm, or change one (pass its id). For \"in 20 minutes\" use start_timer.", &[], json!({
             "id": id, "name": text,
@@ -130,6 +137,8 @@ pub fn run(app: &mut App, tool: &str, a: &Value) -> Res {
             fitness::log_weight_on(app, past(a, "date")?, fitness::from_disp(v, lb));
             did(json!({ "ok": true }), format!("Weight: {} {}", trim(v), fitness::unit(lb)), Page::Fitness)
         }
+        "profile" => told(profile_json(app)),
+        "set_profile" => set_profile(app, a),
         "list_alarms" => told(json!({ "alarms": alarms_json(app) })),
         "set_alarm" => set_alarm(app, a),
         "remove_alarm" => {
@@ -446,6 +455,81 @@ fn set_food_goal(app: &mut App, a: &Value) -> Res {
         return Err("Pass kcal, water_glasses or split".into());
     }
     did(totals(app, calendar::today()), format!("Daily goal: {}", said.join(", ")), Page::Calories)
+}
+
+// ---------------------------------------------------------------- profile
+
+fn profile_json(app: &App) -> Value {
+    let s = &app.s.profile;
+    let b = &app.s.calories.body;
+    let lb = fitness::lbs(app);
+    json!({
+        "name": app.s.user_name,
+        "birthday": s.birthday.map(|b| format!("{}-{:02}-{:02}", b[0], b[1], b[2])),
+        "age": profile::age(app),
+        "sex": s.male.map(|m| if m { "male" } else { "female" }),
+        "height_cm": (s.cm > 0.0).then(|| r1(s.cm)),
+        "weight": fitness::body_kg(app).map(|k| r1(fitness::to_disp(k, lb))),
+        "goal_weight": (s.goal_kg > 0.0).then(|| r1(fitness::to_disp(s.goal_kg, lb))),
+        "weight_unit": fitness::unit(lb),
+        "aim": calories::AIMS[b.aim.min(2)].0, "activity": calories::ACTIVITY[b.activity.min(4)].0,
+        "diet": profile::DIETS[s.diet.min(4)], "avoid": s.avoid,
+        "goal_kcal": app.s.calories.goal, "goal_worked_out_from_profile": app.s.calories.worked_out,
+    })
+}
+
+fn set_profile(app: &mut App, a: &Value) -> Res {
+    let pick = |k: &str, names: &[&str]| -> Result<Option<usize>, String> {
+        text(a, k).map(|v| names.iter().position(|n| n.eq_ignore_ascii_case(v)).ok_or(format!("{k}: {}", names.join(", ")))).transpose()
+    };
+    let mut said = Vec::new();
+    if let Some(t) = text(a, "birthday") {
+        let d = profile::parse_birthday(t, true).ok_or("birthday has to be a past date, YYYY-MM-DD")?;
+        app.s.profile.birthday = Some([d.year(), d.month() as i32, d.day() as i32]);
+        said.push(format!("birthday {}", d.format("%B %-d, %Y")));
+    }
+    if let Some(i) = pick("sex", &["male", "female"])? {
+        app.s.profile.male = Some(i == 0);
+        said.push(["male", "female"][i].to_string());
+    }
+    if let Some(cm) = num(a, "height_cm") {
+        if !(90.0..=250.0).contains(&cm) {
+            return Err("height_cm has to be 90 to 250".into());
+        }
+        app.s.profile.cm = cm;
+        said.push(format!("{} cm", trim(cm)));
+    }
+    if let Some(g) = num(a, "goal_weight") {
+        let lb = is_lb(app, a);
+        let kg = fitness::from_disp(g, lb);
+        if g != 0.0 && !(20.0..=400.0).contains(&kg) {
+            return Err("goal_weight must be a real body weight".into());
+        }
+        app.s.profile.goal_kg = kg;
+        said.push(if g == 0.0 { "no goal weight".into() } else { format!("goal weight {} {}", trim(g), fitness::unit(lb)) });
+    }
+    if let Some(i) = pick("aim", &calories::AIMS.map(|x| x.0))? {
+        app.s.calories.body.aim = i;
+        said.push(calories::AIMS[i].0.to_lowercase());
+    }
+    if let Some(i) = pick("activity", &calories::ACTIVITY.map(|x| x.0))? {
+        app.s.calories.body.activity = i;
+        said.push(format!("{} activity", calories::ACTIVITY[i].0.to_lowercase()));
+    }
+    if let Some(i) = pick("diet", &profile::DIETS)? {
+        app.s.profile.diet = i;
+        said.push(format!("diet: {}", profile::DIETS[i].to_lowercase()));
+    }
+    if let Some(t) = text(a, "avoid") {
+        app.s.profile.avoid = t.chars().take(300).collect();
+        said.push(if t.is_empty() { "nothing to avoid".into() } else { format!("avoids {t}") });
+    }
+    if said.is_empty() {
+        return Err("Nothing to change; see profile".into());
+    }
+    app.s.profile.filled = true;
+    profile::refresh(app);
+    did(profile_json(app), format!("Profile: {}", said.join(", ")), Page::Calories)
 }
 
 // ---------------------------------------------------------------- fitness

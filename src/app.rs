@@ -207,6 +207,14 @@ impl Page {
             _ => Color32::from_rgb(0x60, 0xCD, 0xFF),
         }
     }
+    /// The hue for its icon straight on the window: deeper on light themes so yellow and lime stay readable.
+    pub fn tint(self, p: &Palette) -> Color32 {
+        match self {
+            Page::Settings => p.text2,
+            _ if p.dark => self.hue(),
+            _ => crate::theme::mix(self.hue(), Color32::BLACK, 0.26),
+        }
+    }
     pub fn from_name(s: &str) -> Option<Page> {
         let s = s.to_ascii_lowercase();
         Page::NAV.iter().chain([Page::Settings].iter()).copied().find(|p| p.slug() == s)
@@ -338,6 +346,8 @@ pub struct Saved {
     pub alarms: ui::alarms::Saved,
     pub fitness: ui::fitness::Saved,
     pub calories: ui::calories::Saved,
+    /// birthday, height, goal weight, diet: what Health, the calendar and Ask AI know about you
+    pub profile: ui::profile::Saved,
     pub overlays: ui::overlays::Saved,
     pub rx: ui::rx::Saved,
     pub map: ui::map::Saved,
@@ -398,6 +408,7 @@ impl Default for Saved {
             alarms: Default::default(),
             fitness: Default::default(),
             calories: Default::default(),
+            profile: Default::default(),
             overlays: Default::default(),
             rx: Default::default(),
             map: Default::default(),
@@ -505,6 +516,7 @@ pub struct App {
     pub alarms: ui::alarms::State,
     pub fitness: ui::fitness::State,
     pub calories: ui::calories::State,
+    pub profile: ui::profile::State,
     pub overlays: ui::overlays::State,
     pub rx: ui::rx::State,
     pub map: ui::map::State,
@@ -576,6 +588,7 @@ impl App {
             alarms: Default::default(),
             fitness: Default::default(),
             calories: Default::default(),
+            profile: Default::default(),
             overlays: Default::default(),
             rx: Default::default(),
             map: Default::default(),
@@ -886,6 +899,7 @@ impl App {
         ui::timer::tick(self);
         ui::alarms::tick(self);
         ui::fitness::pump(self);
+        ui::profile::pump(self);
         ui::dash::actions::pump(self);
         ui::weather::pump(self);
         ui::clock::pump(self);
@@ -1033,6 +1047,7 @@ impl App {
         ui::ask::show(self, &ctx, full);
         ui::alarms::banner(self, &ctx, full);
         ui::sounds::show(self, &ctx);
+        ui::profile::dialog(self, &ctx);
         self.menu_pick = None;
         if let Some(mut menu) = self.menu.take() {
             let (picked, close) = w::show_menu(&ctx, &p, &mut menu);
@@ -1595,7 +1610,7 @@ fn nav_item(ui: &mut egui::Ui, p: &Palette, pg: Page, rect: Rect, selected: bool
         };
         painter.rect_filled(rect, w::r(4), fill);
     }
-    painter.text(pos2(rect.left() + 20.0, rect.center().y), Align2::CENTER_CENTER, pg.glyph(), icon(16.0), p.text);
+    painter.text(pos2(rect.left() + 20.0, rect.center().y), Align2::CENTER_CENTER, pg.glyph(), icon(16.0), pg.tint(p));
     if open {
         painter.text(pos2(rect.left() + 44.0, rect.center().y - 1.0), Align2::LEFT_CENTER, pg.title(), font(14.0), p.text);
         if let Some(b) = &badge {

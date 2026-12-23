@@ -427,6 +427,8 @@ pub fn log_weight_on(app: &mut App, d: NaiveDate, kg: f32) {
         None => list.push(Weigh { day, kg }),
     }
     list.sort_by(|a, b| a.day.cmp(&b.day));
+    // a worked-out calorie goal follows your weight
+    super::profile::refresh(app);
 }
 
 /// Files a finished workout where its date belongs. Returns its id.
@@ -614,6 +616,7 @@ fn overview(app: &mut App, ui: &mut Ui, p: &Palette, content: Rect) {
     let mut sui = ui.new_child(egui::UiBuilder::new().max_rect(body));
     sui.set_clip_rect(body.expand2(vec2(6.0, 0.0)));
     egui::ScrollArea::vertical().id_salt("fitness").auto_shrink([false, false]).show(&mut sui, |ui| {
+        super::profile::ask(app, ui, p, body.width(), "Your weight, age and goal make the numbers here fit you");
         overview_body(app, ui, p, body.width(), &st);
     });
 }
@@ -644,7 +647,11 @@ fn overview_body(app: &mut App, ui: &mut Ui, p: &Palette, wd: f32, st: &Stats) {
             let month_ago = day_key(today - Duration::days(30));
             let base = ws.iter().rev().find(|x| x.day <= month_ago).or(ws.first()).map(|x| x.kg).unwrap_or(last.kg);
             let d = to_disp(last.kg, lb) - to_disp(base, lb);
-            let sub = if ws.len() < 2 { "Log it again to see the trend".to_string() } else if d.abs() < 0.05 { "Same as a month ago".into() } else { format!("{}{:.1} {} in 30 days", if d > 0.0 { "+" } else { "\u{2212}" }, d.abs(), unit(lb)) };
+            let goal = app.s.profile.goal_kg;
+            let sub = if goal > 0.0 {
+                let left = to_disp((last.kg - goal).abs(), lb);
+                if left < 0.05 { "At your goal weight".to_string() } else { format!("{left:.1} {} to your goal of {}", unit(lb), fmt_w(goal, lb)) }
+            } else if ws.len() < 2 { "Log it again to see the trend".to_string() } else if d.abs() < 0.05 { "Same as a month ago".into() } else { format!("{}{:.1} {} in 30 days", if d > 0.0 { "+" } else { "\u{2212}" }, d.abs(), unit(lb)) };
             (fmt_w(last.kg, lb), sub, Some(ws.iter().rev().take(30).rev().map(|x| x.kg).collect::<Vec<f32>>()))
         }
         None => ("\u{2013}".to_string(), "Click to log your weight".to_string(), None),

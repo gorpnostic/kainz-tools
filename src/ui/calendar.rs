@@ -69,6 +69,8 @@ pub struct State {
     pub offline: bool,
     /// events from connected calendars (Settings > Connections)
     pub synced: Vec<Event>,
+    /// yours, from the profile
+    pub birthday: Option<Event>,
     sync_gen: u64,
 }
 
@@ -305,16 +307,24 @@ pub fn pump(app: &mut App) {
     }
 }
 
+/// `Event::source` of your own birthday
+const FROM_PROFILE: u8 = 200;
+
+pub fn own_birthday(ymd: [i32; 3]) -> Event {
+    Event { id: 1 << 62, ymd, title: "Your birthday".into(), color: 3, yearly: true, source: FROM_PROFILE, ..Default::default() }
+}
+
 pub fn source_name(s: u8) -> &'static str {
     match s {
         crate::sys::calsync::GOOGLE => "Google Calendar",
         crate::sys::calsync::CALCOM => "Cal.com",
+        FROM_PROFILE => "from your profile",
         _ => "",
     }
 }
 
 pub fn events_on(app: &App, d: NaiveDate) -> Vec<&Event> {
-    let mut v: Vec<&Event> = app.s.calendar.events.iter().chain(app.calendar.synced.iter()).filter(|e| e.on(d)).collect();
+    let mut v: Vec<&Event> = app.s.calendar.events.iter().chain(app.calendar.synced.iter()).chain(app.calendar.birthday.iter()).filter(|e| e.on(d)).collect();
     v.sort_by(|a, b| (a.time.is_empty(), &a.time).cmp(&(b.time.is_empty(), &b.time)));
     v
 }

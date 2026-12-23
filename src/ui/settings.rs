@@ -31,6 +31,13 @@ pub fn show(app: &mut App, ui: &mut Ui, content: Rect) {
         w::text_box(ui, &p, nr, Id::new("set-name"), &mut app.s.user_name, "Your name", None);
         ui.advance_cursor_after_rect(r);
         ui.add_space(4.0);
+        let known = super::profile::line(app);
+        let sub = if known.is_empty() { "Birthday, height, weight, diet: for your calorie goal, Fitness, the calendar and Ask AI" } else { &known };
+        let r = card(ui, &p, wd, super::profile::GLYPH, "Your profile", sub, w::r(4));
+        if cards::button_right(ui, &p, r, "set-profile", if app.s.profile.filled { "Edit" } else { "Fill it in" }, false) {
+            super::profile::open(app);
+        }
+        ui.add_space(4.0);
         let r = card(ui, &p, wd, glyph::RESTART, "Setup", "Run the first-start steps again: tools, calendars, extras", w::r(4));
         if cards::button_right(ui, &p, r, "set-setup", "Run setup again", false) {
             app.setup = Some(super::setup::State::new(app, 0));

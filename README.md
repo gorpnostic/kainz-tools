@@ -52,7 +52,7 @@ Every step can be skipped, and **Settings > You > Run setup again** brings it ba
 | **Timers / Stopwatch** | Several countdowns at once, each with its own sound (even minimized), a stopwatch with laps; both keep running across restarts. **Ctrl+M** shrinks the app to a small always-on-top card |
 | **Alarms** | Alarms once, on chosen weekdays, on a date, monthly or yearly, each with its own sound and snooze; calendar events (birthdays...) can ring too. 16 built-in sounds plus your own files |
 | **Fitness** | Workout log like Strong / Hevy: start from a routine, check off sets (weight, reps, last time's numbers beside them) with an automatic rest timer; 55 exercises plus your own, cardio with estimated calories, body weight with a trend, an activity map, streaks and personal bests (estimated 1RM). lb or kg |
-| **Calories** | Food diary like MyFitnessPal: breakfast, lunch, dinner and snacks, ~130 common foods, your own foods, recent ones, and an online search of Open Food Facts; daily goal worked out from your body and activity (or set by hand), protein / carbs / fat, water, a 7-day chart, and workouts from Fitness added back |
+| **Calories** | Food diary like MyFitnessPal: breakfast, lunch, dinner and snacks, ~130 common foods, your own foods, recent ones, and an online search of Open Food Facts; daily goal worked out from your profile (or set by hand), protein / carbs / fat, water, a 7-day chart, and workouts from Fitness added back |
 | **Calculator / Graphing** | Typed or clicked math with history, a scientific keypad, hex/binary; plot several functions with roots, extremes and intersections |
 | **Compressor** | Zip and unzip, shrink a video to a target size (Discord's 10 MB etc.), convert and resize images |
 | **Converter** | Length (degrees of latitude / longitude too), mass, temperature, data, time, speed, area, volume and more; **Coordinates** reads any format (decimal, DMS, a Google Maps link) and shows it as DMS, DDM, UTM and a plus code, with distance and heading to a second point |
@@ -289,6 +289,18 @@ then a check mark, or a ! when a step failed.
 - Click a history row for the details, **Save as routine** or **Delete**; right-click routines and history
   for more.
 
+## Your profile
+
+**Profile** on Calories, or **Settings > Your profile**: birthday, sex, height, weight, goal weight, aim, activity,
+diet and foods to avoid. Everything is optional and stays in `state.json` on this PC. It is used for:
+
+- the daily calorie goal (Mifflin-St Jeor) and water goal, which follow each weigh-in while **Use as my daily goals** is on;
+- BMI, the healthy weight range, an easy cardio heart rate and the weeks left to your goal weight;
+- the Body weight tile in Fitness, your birthday in Calendar and the Home greeting;
+- Ask AI, which reads it (diet, allergies, goals) when you ask it for food or workout ideas.
+
+Under 18 the goal never drops below what keeps your weight, and BMI is only shown from 20.
+
 ## Calories
 
 - The **+** on a meal (or **Add dinner**) opens the food search: My foods, Recent and ~130 common foods
@@ -363,7 +375,7 @@ No accounts, no telemetry, no ads. KainzTools only goes online for what you ask 
 | Apps page | Microsoft's winget source, then each app's own download site | which apps are installed is checked on this PC; downloads happen only when you install |
 | Apps icons | Google's favicon service (`t2.gstatic.com`, sent each app's homepage address), a few straight from GitHub / gimp.org / 7-zip.org | first visit to the Apps page, then once a month; nothing about you or your PC |
 | Calories food search | Open Food Facts (`search.openfoodfacts.org`) | the words you searched for, only when you press Enter or **Online** |
-| Ask AI | Anthropic (Claude) or OpenAI (ChatGPT), through their own app on your PC | your message, the chat, and whatever the AI looks up to answer (food log, workouts, alarms, calendar events, widget text...); only when you use it |
+| Ask AI | Anthropic (Claude) or OpenAI (ChatGPT), through their own app on your PC | your message, the chat, and whatever the AI looks up to answer (food log, workouts, your profile, alarms, calendar events, widget text...); only when you use it |
 | Check for updates | GitHub API | nothing personal, only when you click it |
 
 Everything else stays in the data folder, `%LOCALAPPDATA%\KainzTools`: settings and history in
@@ -417,14 +429,14 @@ cargo build --release
   cost 2-8 ms per frame at 1280x820 on the CPU rasterizer and only repaint when something changes.
 - **Layout:** `src/main.rs` args + single instance · `ai/` Ask AI (`mod.rs` runs tools and undoes them, `tools.rs` the tools, `engine.rs` runs the Claude / Codex CLI, `serve.rs` the pipe + MCP server), `ui/ask.rs` the bar · `ui/art.rs` the colored icons (weather, Ask AI; `python tools\icons\make.py` redraws `assets/icons.png`) · `backend.rs` winit/softbuffer loop · `raster.rs` CPU
   rasterizer · `app.rs` shell (title bar, search, nav, state) · `ui/*.rs` one file per tool, `ui/setup.rs`
-  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget, `sky.rs` the living sky) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`), `ui/map.rs` the Map (tile threads + cache), `ui/geo.rs` coordinate parsing / formats / UTM / plus codes / Vincenty, `ui/mixer.rs` the spectral paint mixer, `ui/rx.rs` the regex helper · `sys/` Windows and
+  the setup wizard (its panels are reused in Settings), `ui/dash/` the dashboard (`actions.rs` the Actions widget, `sky.rs` the living sky) · `ui/alarms.rs` alarms + calendar reminders, `ui/sounds.rs` the sound picker, `ui/fitness.rs` workouts, `ui/profile.rs` your profile (goals, birthday, diet), `ui/calories.rs` the food diary + Open Food Facts search, `ui/overlays.rs` overlay windows + their page (the windows are egui immediate viewports, opened and painted by `backend.rs`), `ui/map.rs` the Map (tile threads + cache), `ui/geo.rs` coordinate parsing / formats / UTM / plus codes / Vincenty, `ui/mixer.rs` the spectral paint mixer, `ui/rx.rs` the regex helper · `sys/` Windows and
   network code (`fileindex.rs` Find's own index, `everything.rs` Everything IPC, `calsync.rs` Google /
   Cal.com sync, `apps.rs` the Apps catalog + winget queue, `tray.rs` the tray icon + menu, `sounds.rs` the built-in sound synths + Media Foundation decoding + playback, `alarm.rs` the thread that rings timers and alarms on time, `otp.rs` Authenticator codes + imports + QR + storage, `extras.rs` winget installs + autostart + shortcut, `speedtest.rs`, `monitor.rs`,
   `diskscan.rs`, `update.rs`) · `build.rs` puts `assets/app.ico` into the exe.
 
 ## Status
 
-0.1.2, December 2026. Every page is used daily on Windows 11 and screenshot-tested in dark and light.
+0.1.3, December 2026. Every page is used daily on Windows 11 and screenshot-tested in dark and light.
 
 Tested live: the Find index (3.5M files on C: in 32 s, searches 20-65 ms, 66 MB on disk), Google and
 Cal.com error handling against the real APIs with fake keys, the OAuth loopback redirect, DPAPI round
